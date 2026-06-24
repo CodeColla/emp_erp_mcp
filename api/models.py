@@ -1,0 +1,482 @@
+from datetime import datetime, date
+from typing import Optional, List
+from sqlalchemy import (
+    Integer, String, Boolean, Date, DateTime, Numeric, Text,
+    ForeignKey, UniqueConstraint, Index, func,
+)
+from sqlalchemy.orm import relationship, Mapped, mapped_column
+from api.database import Base
+
+
+class Office(Base):
+    __tablename__ = "offices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    country: Mapped[str] = mapped_column(String(100), nullable=False, default="India")
+    address: Mapped[Optional[str]] = mapped_column(Text)
+    timezone: Mapped[str] = mapped_column(String(50), nullable=False, default="Asia/Kolkata")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    employees: Mapped[List["Employee"]] = relationship("Employee", back_populates="office")
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    head_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("employees.id", use_alter=True, name="fk_dept_head"), nullable=True
+    )
+    parent_dept_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("departments.id"), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    head: Mapped[Optional["Employee"]] = relationship(
+        "Employee", foreign_keys=[head_id], back_populates="headed_department"
+    )
+    employees: Mapped[List["Employee"]] = relationship(
+        "Employee", foreign_keys="Employee.department_id", back_populates="department"
+    )
+    teams: Mapped[List["Team"]] = relationship("Team", back_populates="department")
+    designations: Mapped[List["Designation"]] = relationship("Designation", back_populates="department")
+
+
+class Designation(Base):
+    __tablename__ = "designations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
+    level_band: Mapped[str] = mapped_column(String(5), nullable=False)
+    department_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("departments.id"), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    department: Mapped[Optional["Department"]] = relationship("Department", back_populates="designations")
+    employees: Mapped[List["Employee"]] = relationship("Employee", back_populates="designation")
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    emp_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    middle_name: Mapped[Optional[str]] = mapped_column(String(100))
+    gender: Mapped[str] = mapped_column(String(20), nullable=False)
+    date_of_birth: Mapped[date] = mapped_column(Date, nullable=False)
+    personal_email: Mapped[Optional[str]] = mapped_column(String(200), unique=True)
+    office_email: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    phone_personal: Mapped[Optional[str]] = mapped_column(String(20))
+    phone_office: Mapped[Optional[str]] = mapped_column(String(20))
+    emergency_contact_name: Mapped[Optional[str]] = mapped_column(String(150))
+    emergency_contact_phone: Mapped[Optional[str]] = mapped_column(String(20))
+    emergency_contact_rel: Mapped[Optional[str]] = mapped_column(String(50))
+    present_address: Mapped[Optional[str]] = mapped_column(Text)
+    permanent_address: Mapped[Optional[str]] = mapped_column(Text)
+    city: Mapped[Optional[str]] = mapped_column(String(100))
+    state: Mapped[Optional[str]] = mapped_column(String(100))
+    pincode: Mapped[Optional[str]] = mapped_column(String(10))
+    nationality: Mapped[str] = mapped_column(String(50), nullable=False, default="Indian")
+    photo_url: Mapped[Optional[str]] = mapped_column(String(500))
+    blood_group: Mapped[Optional[str]] = mapped_column(String(5))
+    marital_status: Mapped[Optional[str]] = mapped_column(String(20))
+    department_id: Mapped[int] = mapped_column(Integer, ForeignKey("departments.id"), nullable=False)
+    designation_id: Mapped[int] = mapped_column(Integer, ForeignKey("designations.id"), nullable=False)
+    office_id: Mapped[int] = mapped_column(Integer, ForeignKey("offices.id"), nullable=False)
+    manager_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("employees.id"), nullable=True)
+    employment_status: Mapped[str] = mapped_column(String(30), nullable=False, default="Active")
+    employment_type: Mapped[str] = mapped_column(String(30), nullable=False, default="Full-Time")
+    date_joined: Mapped[date] = mapped_column(Date, nullable=False)
+    probation_end_date: Mapped[Optional[date]] = mapped_column(Date)
+    confirmation_date: Mapped[Optional[date]] = mapped_column(Date)
+    exit_date: Mapped[Optional[date]] = mapped_column(Date)
+    exit_reason: Mapped[Optional[str]] = mapped_column(Text)
+    linkedin_url: Mapped[Optional[str]] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+    department: Mapped["Department"] = relationship(
+        "Department", foreign_keys=[department_id], back_populates="employees"
+    )
+    designation: Mapped["Designation"] = relationship("Designation", back_populates="employees")
+    office: Mapped["Office"] = relationship("Office", back_populates="employees")
+    manager: Mapped[Optional["Employee"]] = relationship(
+        "Employee", foreign_keys=[manager_id], remote_side="Employee.id", back_populates="direct_reports"
+    )
+    direct_reports: Mapped[List["Employee"]] = relationship(
+        "Employee", foreign_keys=[manager_id], back_populates="manager"
+    )
+    headed_department: Mapped[Optional["Department"]] = relationship(
+        "Department", foreign_keys="Department.head_id", back_populates="head"
+    )
+    team_memberships: Mapped[List["TeamMember"]] = relationship("TeamMember", back_populates="employee")
+    salary_structure: Mapped[Optional["SalaryStructure"]] = relationship("SalaryStructure", back_populates="employee", uselist=False)
+    payroll_records: Mapped[List["PayrollRecord"]] = relationship("PayrollRecord", back_populates="employee")
+    attendance_records: Mapped[List["AttendanceRecord"]] = relationship("AttendanceRecord", back_populates="employee")
+    leave_balances: Mapped[List["LeaveBalance"]] = relationship("LeaveBalance", back_populates="employee")
+    leave_applications: Mapped[List["LeaveApplication"]] = relationship(
+        "LeaveApplication", foreign_keys="LeaveApplication.employee_id", back_populates="employee"
+    )
+    employee_skills: Mapped[List["EmployeeSkill"]] = relationship("EmployeeSkill", back_populates="employee")
+    certifications: Mapped[List["Certification"]] = relationship("Certification", back_populates="employee")
+    project_assignments: Mapped[List["ProjectAssignment"]] = relationship("ProjectAssignment", back_populates="employee")
+    asset_assignments: Mapped[List["AssetAssignment"]] = relationship("AssetAssignment", back_populates="employee")
+    documents: Mapped[List["Document"]] = relationship("Document", back_populates="employee")
+
+    __table_args__ = (
+        Index("ix_emp_dept", "department_id"),
+        Index("ix_emp_office", "office_id"),
+        Index("ix_emp_manager", "manager_id"),
+        Index("ix_emp_status", "employment_status"),
+    )
+
+
+class Team(Base):
+    __tablename__ = "teams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    department_id: Mapped[int] = mapped_column(Integer, ForeignKey("departments.id"), nullable=False)
+    product_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    team_lead_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("employees.id"), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    department: Mapped["Department"] = relationship("Department", back_populates="teams")
+    team_lead: Mapped[Optional["Employee"]] = relationship("Employee", foreign_keys=[team_lead_id])
+    members: Mapped[List["TeamMember"]] = relationship("TeamMember", back_populates="team")
+
+
+class TeamMember(Base):
+    __tablename__ = "team_members"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    team_id: Mapped[int] = mapped_column(Integer, ForeignKey("teams.id"), nullable=False)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(50), nullable=False, default="Member")
+    joined_date: Mapped[date] = mapped_column(Date, nullable=False)
+    left_date: Mapped[Optional[date]] = mapped_column(Date)
+
+    team: Mapped["Team"] = relationship("Team", back_populates="members")
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="team_memberships")
+
+    __table_args__ = (UniqueConstraint("team_id", "employee_id", name="uq_team_employee"),)
+
+
+class SalaryStructure(Base):
+    __tablename__ = "salary_structures"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False, unique=True)
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    ctc_annual: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    basic_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    hra_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    special_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    travel_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    medical_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    lta_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    pf_employee: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    pf_employer: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    professional_tax: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=200)
+    tds_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    gratuity_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    gross_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    net_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="salary_structure")
+
+
+class PayrollRecord(Base):
+    __tablename__ = "payroll_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    payroll_month: Mapped[int] = mapped_column(Integer, nullable=False)
+    payroll_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    days_in_month: Mapped[int] = mapped_column(Integer, nullable=False)
+    days_worked: Mapped[int] = mapped_column(Integer, nullable=False)
+    days_absent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    days_leave: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    days_wfh: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    basic_paid: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    hra_paid: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    special_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    travel_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    medical_allowance: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    lta_paid: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    gross_earnings: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    pf_deduction: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    professional_tax: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=200)
+    tds_deduction: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    other_deductions: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    total_deductions: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    net_pay: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    payment_status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending")
+    payment_date: Mapped[Optional[date]] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="payroll_records")
+
+    __table_args__ = (
+        UniqueConstraint("employee_id", "payroll_month", "payroll_year", name="uq_payroll_emp_month"),
+        Index("ix_payroll_month_year", "payroll_month", "payroll_year"),
+    )
+
+
+class AttendanceRecord(Base):
+    __tablename__ = "attendance_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    attendance_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    check_in: Mapped[Optional[str]] = mapped_column(String(10))
+    check_out: Mapped[Optional[str]] = mapped_column(String(10))
+    hours_worked: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="attendance_records")
+
+    __table_args__ = (
+        UniqueConstraint("employee_id", "attendance_date", name="uq_attendance_emp_date"),
+        Index("ix_attendance_date", "attendance_date"),
+        Index("ix_attendance_emp_date", "employee_id", "attendance_date"),
+    )
+
+
+class LeaveType(Base):
+    __tablename__ = "leave_types"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    days_per_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    carry_forward: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    max_carry_forward: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    balances: Mapped[List["LeaveBalance"]] = relationship("LeaveBalance", back_populates="leave_type")
+    applications: Mapped[List["LeaveApplication"]] = relationship("LeaveApplication", back_populates="leave_type")
+
+
+class LeaveBalance(Base):
+    __tablename__ = "leave_balances"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    leave_type_id: Mapped[int] = mapped_column(Integer, ForeignKey("leave_types.id"), nullable=False)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    allocated: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+    used: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False, default=0)
+    pending: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False, default=0)
+    balance: Mapped[float] = mapped_column(Numeric(5, 1), nullable=False)
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="leave_balances")
+    leave_type: Mapped["LeaveType"] = relationship("LeaveType", back_populates="balances")
+
+    __table_args__ = (UniqueConstraint("employee_id", "leave_type_id", "year", name="uq_leave_balance"),)
+
+
+class LeaveApplication(Base):
+    __tablename__ = "leave_applications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    leave_type_id: Mapped[int] = mapped_column(Integer, ForeignKey("leave_types.id"), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    num_days: Mapped[float] = mapped_column(Numeric(4, 1), nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending")
+    approved_by_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("employees.id"), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    employee: Mapped["Employee"] = relationship(
+        "Employee", foreign_keys=[employee_id], back_populates="leave_applications"
+    )
+    leave_type: Mapped["LeaveType"] = relationship("LeaveType", back_populates="applications")
+    approved_by: Mapped[Optional["Employee"]] = relationship("Employee", foreign_keys=[approved_by_id])
+
+    __table_args__ = (
+        Index("ix_leave_app_emp", "employee_id"),
+        Index("ix_leave_app_status", "status"),
+    )
+
+
+class Skill(Base):
+    __tablename__ = "skills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)
+
+    employee_skills: Mapped[List["EmployeeSkill"]] = relationship("EmployeeSkill", back_populates="skill")
+
+
+class EmployeeSkill(Base):
+    __tablename__ = "employee_skills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    skill_id: Mapped[int] = mapped_column(Integer, ForeignKey("skills.id"), nullable=False)
+    proficiency: Mapped[str] = mapped_column(String(20), nullable=False, default="Intermediate")
+    years_exp: Mapped[float] = mapped_column(Numeric(4, 1), nullable=False, default=0)
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="employee_skills")
+    skill: Mapped["Skill"] = relationship("Skill", back_populates="employee_skills")
+
+    __table_args__ = (UniqueConstraint("employee_id", "skill_id", name="uq_emp_skill"),)
+
+
+class Certification(Base):
+    __tablename__ = "certifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    issuing_org: Mapped[str] = mapped_column(String(200), nullable=False)
+    issue_date: Mapped[date] = mapped_column(Date, nullable=False)
+    expiry_date: Mapped[Optional[date]] = mapped_column(Date)
+    credential_id: Mapped[Optional[str]] = mapped_column(String(100))
+    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="certifications")
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    department_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("departments.id"), nullable=True)
+    client_name: Mapped[Optional[str]] = mapped_column(String(200))
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Active")
+    project_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    budget: Mapped[Optional[float]] = mapped_column(Numeric(16, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    department: Mapped[Optional["Department"]] = relationship("Department")
+    assignments: Mapped[List["ProjectAssignment"]] = relationship("ProjectAssignment", back_populates="project")
+
+
+class ProjectAssignment(Base):
+    __tablename__ = "project_assignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer, ForeignKey("projects.id"), nullable=False)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(100), nullable=False)
+    allocation_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    is_billable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    project: Mapped["Project"] = relationship("Project", back_populates="assignments")
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="project_assignments")
+
+    __table_args__ = (UniqueConstraint("project_id", "employee_id", name="uq_project_employee"),)
+
+
+class Asset(Base):
+    __tablename__ = "assets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    asset_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    brand: Mapped[Optional[str]] = mapped_column(String(100))
+    model: Mapped[Optional[str]] = mapped_column(String(100))
+    serial_number: Mapped[Optional[str]] = mapped_column(String(100), unique=True)
+    purchase_date: Mapped[Optional[date]] = mapped_column(Date)
+    warranty_till: Mapped[Optional[date]] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Available")
+
+    assignments: Mapped[List["AssetAssignment"]] = relationship("AssetAssignment", back_populates="asset")
+
+
+class AssetAssignment(Base):
+    __tablename__ = "asset_assignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[int] = mapped_column(Integer, ForeignKey("assets.id"), nullable=False)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    assigned_date: Mapped[date] = mapped_column(Date, nullable=False)
+    returned_date: Mapped[Optional[date]] = mapped_column(Date)
+    condition_at_assign: Mapped[Optional[str]] = mapped_column(String(20))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+
+    asset: Mapped["Asset"] = relationship("Asset", back_populates="assignments")
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="asset_assignments")
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    doc_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    doc_number: Mapped[Optional[str]] = mapped_column(String(50))
+    file_path: Mapped[Optional[str]] = mapped_column(String(500))
+    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    expiry_date: Mapped[Optional[date]] = mapped_column(Date)
+
+    employee: Mapped["Employee"] = relationship("Employee", back_populates="documents")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AI Chat persistence (ChatGPT/Claude-style threads + messages)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ChatThread(Base):
+    __tablename__ = "chat_threads"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="New Chat")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=func.now(), onupdate=func.now()
+    )
+
+    messages: Mapped[List["ChatMessage"]] = relationship(
+        "ChatMessage",
+        back_populates="thread",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.created_at",
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    thread_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)  # "user" | "assistant"
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    tools_used: Mapped[Optional[str]] = mapped_column(String(300))  # comma-separated tool names
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    thread: Mapped["ChatThread"] = relationship("ChatThread", back_populates="messages")

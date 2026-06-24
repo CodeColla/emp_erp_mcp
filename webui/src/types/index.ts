@@ -1,0 +1,226 @@
+export interface Paginated<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface Office {
+  id: number;
+  name: string;
+  city: string;
+  country: string;
+  address?: string;
+  timezone: string;
+  is_active: boolean;
+  headcount?: number;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  head_id?: number;
+  is_active: boolean;
+  headcount?: number;
+  head?: { id: number; emp_code: string; first_name: string; last_name: string };
+}
+
+export interface Designation {
+  id: number;
+  title: string;
+  level_band: string;
+  department_id?: number;
+  is_active: boolean;
+}
+
+export interface DeptMinimal { id: number; name: string; code: string }
+export interface DesigMinimal { id: number; title: string; level_band: string }
+export interface OfficeMinimal { id: number; name: string; city: string; country: string }
+export interface ManagerMinimal { id: number; emp_code: string; first_name: string; last_name: string }
+
+export interface Employee {
+  id: number;
+  emp_code: string;
+  first_name: string;
+  last_name: string;
+  middle_name?: string;
+  gender: string;
+  date_of_birth: string;
+  personal_email?: string;
+  office_email: string;
+  phone_personal?: string;
+  phone_office?: string;
+  emergency_contact_name?: string;
+  emergency_contact_phone?: string;
+  emergency_contact_rel?: string;
+  present_address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  nationality: string;
+  blood_group?: string;
+  marital_status?: string;
+  department_id: number;
+  designation_id: number;
+  office_id: number;
+  manager_id?: number;
+  employment_status: string;
+  employment_type: string;
+  date_joined: string;
+  probation_end_date?: string;
+  confirmation_date?: string;
+  exit_date?: string;
+  exit_reason?: string;
+  created_at: string;
+  updated_at: string;
+  department?: DeptMinimal;
+  designation?: DesigMinimal;
+  office?: OfficeMinimal;
+  manager?: ManagerMinimal;
+}
+
+export interface Team {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  department_id: number;
+  product_type: string;
+  team_lead_id?: number;
+  is_active: boolean;
+  member_count?: number;
+  department?: DeptMinimal;
+  team_lead?: { id: number; emp_code: string; first_name: string; last_name: string };
+  members?: TeamMember[];
+}
+
+export interface TeamMember {
+  id: number;
+  team_id: number;
+  employee_id: number;
+  role: string;
+  joined_date: string;
+  left_date?: string;
+  employee?: { id: number; emp_code: string; first_name: string; last_name: string; office_email: string };
+}
+
+export interface SalaryStructure {
+  id: number;
+  employee_id: number;
+  effective_from: string;
+  ctc_annual: number;
+  basic_monthly: number;
+  hra_monthly: number;
+  special_allowance: number;
+  travel_allowance: number;
+  medical_allowance: number;
+  gross_monthly: number;
+  net_monthly: number;
+  pf_employee: number;
+  tds_monthly: number;
+  professional_tax: number;
+}
+
+export interface PayrollRecord {
+  id: number;
+  employee_id: number;
+  payroll_month: number;
+  payroll_year: number;
+  days_worked: number;
+  days_absent: number;
+  gross_earnings: number;
+  total_deductions: number;
+  net_pay: number;
+  payment_status: string;
+  payment_date?: string;
+}
+
+export interface AttendanceRecord {
+  id: number;
+  employee_id: number;
+  attendance_date: string;
+  status: string;
+  check_in?: string;
+  check_out?: string;
+  hours_worked?: number;
+}
+
+export interface LeaveType {
+  id: number;
+  code: string;
+  name: string;
+  days_per_year: number;
+  is_paid: boolean;
+}
+
+export interface LeaveApplication {
+  id: number;
+  employee_id: number;
+  leave_type_id: number;
+  start_date: string;
+  end_date: string;
+  num_days: number;
+  reason?: string;
+  status: string;
+  created_at: string;
+  leave_type?: LeaveType;
+}
+
+export interface DashboardStats {
+  total_employees: number;
+  active_employees: number;
+  total_departments: number;
+  total_teams: number;
+  total_offices: number;
+  new_joiners_this_month: number;
+}
+
+export interface HeadcountItem { name: string; count: number }
+export interface GenderRatioItem { gender: string; count: number }
+
+export interface NewJoiner {
+  id: number;
+  emp_code: string;
+  first_name: string;
+  last_name: string;
+  date_joined: string;
+  department_name: string;
+  designation_title: string;
+}
+
+export interface BirthdayItem {
+  id: number;
+  emp_code: string;
+  first_name: string;
+  last_name: string;
+  date_of_birth: string;
+  department_name: string;
+}
+
+export interface AttendanceTodayItem { status: string; count: number }
+
+export interface ChatThreadSummary {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+}
+
+export interface ChatMessage {
+  id?: number;
+  role: "user" | "assistant";
+  content: string;
+  tools_used?: string | null;
+  created_at?: string;
+}
+
+export interface ChatThreadDetail {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: ChatMessage[];
+}

@@ -1,0 +1,926 @@
+"""
+Populate the ERP SQLite database with realistic seed data.
+Run from the project root: python3 populate.py
+"""
+
+import os
+import sys
+import json
+import random
+import calendar
+from datetime import date, datetime, timedelta
+
+# ensure project root is in path so `api` package is importable
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+os.makedirs("db", exist_ok=True)
+
+from sqlalchemy import text
+from api.database import engine, SessionLocal
+from api.models import (
+    Base, Office, Department, Designation, Employee, Team, TeamMember,
+    SalaryStructure, PayrollRecord, AttendanceRecord, LeaveType, LeaveBalance,
+    LeaveApplication, Skill, EmployeeSkill, Certification, Project,
+    ProjectAssignment, Asset, AssetAssignment, Document,
+)
+
+random.seed(42)
+
+# ---------------------------------------------------------------------------
+# Name pools
+# ---------------------------------------------------------------------------
+MALE_FIRST = [
+    "Arjun","Rahul","Vikram","Aditya","Rohan","Karthik","Suresh","Rajesh",
+    "Amit","Sanjay","Deepak","Nikhil","Akash","Vivek","Pranav","Sachin",
+    "Harsh","Gaurav","Ankit","Mohit","Ravi","Arun","Pradeep","Varun",
+    "Siddharth","Manish","Abhishek","Kunal","Tarun","Sourav","Ritesh","Aniket",
+    "Vinay","Dinesh","Sunil","Ashok","Naveen","Sushil","Hemant","Pankaj",
+    "Nitin","Sameer","Sumit","Shyam","Gopal","Harish","Brijesh","Devendra",
+    "Mahesh","Naresh","Lalit","Ajay","Vijay","Ramesh","Mukesh","Santosh",
+    "Girish","Rakesh","Satish","Rajiv","Vinod","Sudhir","Prakash","Umesh",
+    "Dhruv","Ishan","Yash","Aryan","Kabir","Parth","Neel","Rishab",
+    "Wei","James","Michael","David","Daniel","William","Liam","Noah",
+    "Ethan","Alexander","Benjamin","Oliver","Lucas","Mason","Logan",
+]
+
+FEMALE_FIRST = [
+    "Priya","Anita","Sneha","Pooja","Kavita","Deepa","Neha","Sunita",
+    "Rekha","Ritu","Meena","Geeta","Asha","Radha","Sita","Lakshmi",
+    "Nisha","Swati","Ankita","Shreya","Divya","Manasi","Sonali","Pallavi",
+    "Rashmi","Shweta","Smita","Archana","Bharati","Vandana","Usha","Sarita",
+    "Rani","Kamla","Seema","Shilpa","Monika","Aparna","Renuka","Savita",
+    "Preeti","Rohini","Kranti","Lata","Madhuri","Namita","Poonam","Sandhya",
+    "Sonal","Tejal","Urmila","Vrinda","Yamini","Aarti","Bhumika","Chandrika",
+    "Dhvani","Ekta","Falak","Gargi","Hema","Isha","Jahnavi","Kashish",
+    "Larissa","Maria","Emma","Sofia","Isabella","Olivia","Ava","Mia",
+    "Charlotte","Amelia","Harper","Evelyn","Luna","Aria","Grace",
+]
+
+LAST_NAMES = [
+    "Sharma","Singh","Verma","Gupta","Kumar","Patel","Shah","Mehta",
+    "Joshi","Reddy","Nair","Pillai","Iyer","Rao","Mishra","Pandey",
+    "Tiwari","Dubey","Shukla","Srivastava","Agarwal","Bansal","Garg","Goyal",
+    "Jain","Kapoor","Khanna","Malhotra","Arora","Bhatia","Chopra","Dhawan",
+    "Gill","Grewal","Kohli","Luthra","Mehra","Nanda","Oberoi","Prasad",
+    "Qadir","Rajan","Saxena","Tandon","Upadhyay","Wadhwa","Yadav","Zaveri",
+    "Das","Bose","Chatterjee","Mukherjee","Ghosh","Dey","Chakraborty","Roy",
+    "Menon","Krishnan","Subramaniam","Balakrishnan","Venkatesh","Narayanan",
+    "Fernandez","D'Souza","Rodrigues","Pereira","Gomes","Sequeira","Lobo",
+    "Tan","Lee","Lim","Ng","Chen","Wong","Goh","Kumar","Singh",
+    "Smith","Johnson","Williams","Brown","Davis","Wilson","Taylor","Anderson",
+]
+
+BLOOD_GROUPS = ["A+","A-","B+","B-","O+","O-","AB+","AB-"]
+MARITAL = ["Single","Married","Married","Married","Divorced"]
+
+STATES_BY_CITY = {
+    "Mumbai": ("Maharashtra","400001"),
+    "Bangalore": ("Karnataka","560001"),
+    "Hyderabad": ("Telangana","500001"),
+    "Pune": ("Maharashtra","411001"),
+    "Delhi": ("Delhi","110001"),
+    "Chennai": ("Tamil Nadu","600001"),
+    "Singapore": ("Singapore","018956"),
+    "Sydney": ("New South Wales","2000"),
+}
+
+# CTCs in INR by level band (annual, range)
+CTC_RANGE = {
+    "L1":  (240000,  360000),
+    "L2":  (420000,  660000),
+    "L3":  (660000, 1080000),
+    "L4": (1080000, 1680000),
+    "L5": (1680000, 2400000),
+    "L6": (2400000, 3600000),
+    "L7": (3600000, 5400000),
+    "L8": (5400000, 7800000),
+    "L9": (7800000,12000000),
+    "L10":(12000000,30000000),
+}
+
+DEPT_DIST = {
+    "SWD":480,"HW":280,"IT":180,"SALES":160,"PROD":150,
+    "FIN":140,"OPS":130,"MKT":100,"PM":100,"ADMIN":80,
+    "HR":90,"TECH":70,"LEGAL":50,"EXEC":20,
+}
+
+OFFICE_DIST = {
+    "Bangalore":600,"Hyderabad":400,"Pune":350,"Mumbai":300,
+    "Delhi":200,"Chennai":150,"Singapore":60,"Sydney":40,
+}
+
+SKILL_POOL_BY_DEPT = {
+    "SWD":  ["Python","JavaScript","TypeScript","React","Node.js","FastAPI","Django","Spring Boot",
+              "PostgreSQL","MongoDB","Redis","Docker","Kubernetes","AWS","Machine Learning","Agile","Scrum"],
+    "HW":   ["VLSI Design","PCB Design","Altium Designer","Cadence","FPGA Programming","Embedded C",
+              "RTOS","Signal Processing","Circuit Analysis","SolidWorks","AutoCAD","C","C++"],
+    "IT":   ["Linux","Networking (CCNA)","Cybersecurity","Active Directory","VMware","Docker",
+              "AWS","Azure","Python","Office 365 Administration"],
+    "FIN":  ["Financial Modelling","SAP","Python","Data Analysis","Power BI","Tableau","Excel"],
+    "SALES":["Salesforce","HubSpot","Negotiation","CRM Integration Suite","Communication","Strategic Planning"],
+    "MKT":  ["Digital Marketing","HubSpot","Data Analysis","Power BI","Communication"],
+    "HR":   ["SAP","Communication","Leadership","Team Management","Strategic Planning"],
+    "PM":   ["Project Management","Agile","Scrum","PMP","Strategic Planning","Communication"],
+    "PROD": ["Six Sigma","Lean Manufacturing","ISO 9001","AutoCAD","SolidWorks","Circuit Analysis"],
+    "OPS":  ["Six Sigma","Lean Manufacturing","SAP","Supply Chain","Strategic Planning","Data Analysis"],
+    "LEGAL":["Corporate Law","IP Management","Communication","Negotiation"],
+    "TECH": ["AWS","Azure","GCP","Microservices","Docker","Kubernetes","Machine Learning","Strategic Planning"],
+    "ADMIN":["Communication","Office 365 Administration","Strategic Planning"],
+    "EXEC": ["Leadership","Strategic Planning","Communication","Financial Modelling"],
+}
+
+
+def compute_salary(ctc_annual: float) -> dict:
+    gross_monthly = round(ctc_annual / 12 * 0.82, 2)
+    basic = round(gross_monthly * 0.40, 2)
+    hra = round(basic * 0.50, 2)
+    travel = round(min(1600, gross_monthly * 0.03), 2)
+    medical = round(min(1250, gross_monthly * 0.02), 2)
+    lta = round(basic / 12, 2)
+    special = round(gross_monthly - basic - hra - travel - medical - lta, 2)
+    pf_emp = round(min(basic * 0.12, 21600 / 12 * 0.12), 2)  # PF capped on 21600 pm basic
+    pf_er = pf_emp
+    prof_tax = 200.0
+    annual_taxable = ctc_annual - pf_emp * 12 - prof_tax * 12
+    # simple TDS slab
+    if annual_taxable <= 250000:
+        tds_annual = 0
+    elif annual_taxable <= 500000:
+        tds_annual = (annual_taxable - 250000) * 0.05
+    elif annual_taxable <= 1000000:
+        tds_annual = 12500 + (annual_taxable - 500000) * 0.20
+    else:
+        tds_annual = 112500 + (annual_taxable - 1000000) * 0.30
+    tds_monthly = round(tds_annual / 12, 2)
+    gratuity = round(basic / 26 * 15 / 12, 2)
+    net = round(gross_monthly - pf_emp - prof_tax - tds_monthly, 2)
+    return {
+        "ctc_annual": round(ctc_annual, 2),
+        "basic_monthly": basic,
+        "hra_monthly": hra,
+        "special_allowance": special,
+        "travel_allowance": travel,
+        "medical_allowance": medical,
+        "lta_monthly": lta,
+        "pf_employee": pf_emp,
+        "pf_employer": pf_er,
+        "professional_tax": prof_tax,
+        "tds_monthly": tds_monthly,
+        "gratuity_monthly": gratuity,
+        "gross_monthly": gross_monthly,
+        "net_monthly": net,
+    }
+
+
+def random_date(start: date, end: date) -> date:
+    delta = (end - start).days
+    return start + timedelta(days=random.randint(0, delta))
+
+
+def working_days_in_month(year: int, month: int) -> list:
+    days = []
+    for day in range(1, calendar.monthrange(year, month)[1] + 1):
+        d = date(year, month, day)
+        if d.weekday() < 5:  # Mon-Fri
+            days.append(d)
+    return days
+
+
+def load_json():
+    with open("populate.json") as f:
+        return json.load(f)
+
+
+def main():
+    print("Dropping and recreating all tables...")
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+
+    data = load_json()
+    db = SessionLocal()
+
+    try:
+        # ------------------------------------------------------------------ #
+        # 1. Offices
+        # ------------------------------------------------------------------ #
+        print("Inserting offices...")
+        offices_map = {}  # city -> Office
+        for o in data["offices"]:
+            office = Office(**o)
+            db.add(office)
+        db.flush()
+        for office in db.query(Office).all():
+            offices_map[office.city] = office
+        print(f"  {len(offices_map)} offices")
+
+        # ------------------------------------------------------------------ #
+        # 2. Departments
+        # ------------------------------------------------------------------ #
+        print("Inserting departments...")
+        dept_map = {}  # code -> Department
+        for d in data["departments"]:
+            dept = Department(name=d["name"], code=d["code"], description=d["description"])
+            db.add(dept)
+        db.flush()
+        for dept in db.query(Department).all():
+            dept_map[dept.code] = dept
+        print(f"  {len(dept_map)} departments")
+
+        # ------------------------------------------------------------------ #
+        # 3. Designations
+        # ------------------------------------------------------------------ #
+        print("Inserting designations...")
+        desig_map = {}  # title -> Designation
+        for d in data["designations"]:
+            dept = dept_map.get(d["dept_code"])
+            desig = Designation(
+                title=d["title"],
+                level_band=d["level_band"],
+                department_id=dept.id if dept else None,
+            )
+            db.add(desig)
+        db.flush()
+        for desig in db.query(Designation).all():
+            desig_map[desig.title] = desig
+        print(f"  {len(desig_map)} designations")
+
+        # ------------------------------------------------------------------ #
+        # 4. Leave types
+        # ------------------------------------------------------------------ #
+        print("Inserting leave types...")
+        leave_type_map = {}
+        for lt in data["leave_types"]:
+            obj = LeaveType(**lt)
+            db.add(obj)
+        db.flush()
+        for lt in db.query(LeaveType).all():
+            leave_type_map[lt.code] = lt
+        print(f"  {len(leave_type_map)} leave types")
+
+        # ------------------------------------------------------------------ #
+        # 5. Skills
+        # ------------------------------------------------------------------ #
+        print("Inserting skills...")
+        skill_map = {}
+        for s in data["skills"]:
+            skill = Skill(**s)
+            db.add(skill)
+        db.flush()
+        for skill in db.query(Skill).all():
+            skill_map[skill.name] = skill
+        print(f"  {len(skill_map)} skills")
+
+        # ------------------------------------------------------------------ #
+        # 6. Projects
+        # ------------------------------------------------------------------ #
+        print("Inserting projects...")
+        project_list = []
+        for p in data["projects"]:
+            dept = dept_map.get(p["dept_code"])
+            proj = Project(
+                name=p["name"], code=p["code"], description=p.get("name"),
+                department_id=dept.id if dept else None,
+                client_name=p.get("client_name"),
+                start_date=date.fromisoformat(p["start_date"]),
+                end_date=date.fromisoformat(p["end_date"]) if p.get("end_date") else None,
+                status=p["status"],
+                project_type=p["project_type"],
+                budget=p.get("budget"),
+            )
+            db.add(proj)
+            project_list.append(proj)
+        db.flush()
+        print(f"  {len(project_list)} projects")
+
+        # ------------------------------------------------------------------ #
+        # 7. Generate and insert employees
+        # ------------------------------------------------------------------ #
+        print("Generating employees...")
+
+        # Build (dept_code, level_band) -> [designation]
+        desig_by_dept_level: dict = {}
+        for desig in db.query(Designation).all():
+            dept_code = None
+            if desig.department:
+                dept_code = desig.department.code
+            key = (dept_code, desig.level_band)
+            desig_by_dept_level.setdefault(key, []).append(desig)
+
+        # Level distribution per dept (abridged; will expand proportionally)
+        LEVEL_DIST = ["L3"]*27 + ["L4"]*20 + ["L2"]*13 + ["L5"]*13 + ["L6"]*10 + \
+                     ["L7"]*7 + ["L8"]*5 + ["L9"]*2 + ["L1"]*3
+
+        # Expand office list matching dist
+        office_pool = []
+        for city, count in OFFICE_DIST.items():
+            office_pool.extend([offices_map[city]] * count)
+        random.shuffle(office_pool)
+
+        # Expand dept list matching dist
+        dept_pool = []
+        for code, count in DEPT_DIST.items():
+            dept_pool.extend([dept_map[code]] * count)
+        random.shuffle(dept_pool)
+
+        used_emails: set = set()
+        used_codes: set = set()
+        employees: list[Employee] = []
+        emp_by_dept: dict = {}  # dept_code -> [Employee]
+
+        total_emp = sum(DEPT_DIST.values())  # 2100
+
+        for i in range(total_emp):
+            emp_code = f"EMP{i+1:04d}"
+            dept = dept_pool[i]
+            office = office_pool[i]
+
+            gender = random.choice(["Male","Male","Female","Female","Male","Female","Male"])
+            if gender == "Male":
+                first = random.choice(MALE_FIRST)
+            else:
+                first = random.choice(FEMALE_FIRST)
+            last = random.choice(LAST_NAMES)
+
+            # unique email
+            base_email = f"{first.lower()}.{last.lower()}"
+            email = f"{base_email}@techcorp.com"
+            counter = 1
+            while email in used_emails:
+                email = f"{base_email}{counter}@techcorp.com"
+                counter += 1
+            used_emails.add(email)
+
+            personal_email = f"{first.lower()}.{last.lower()}{random.randint(1,999)}@gmail.com"
+
+            # DOB: age 22-55
+            birth_year = date.today().year - random.randint(22, 55)
+            birth_month = random.randint(1, 12)
+            birth_day = random.randint(1, 28)
+            dob = date(birth_year, birth_month, birth_day)
+
+            # Joining date: 1-12 years ago (except L1: 0-1 year)
+            level = random.choice(LEVEL_DIST)
+            if level == "L1":
+                join_delta = random.randint(0, 365)
+            elif level in ("L2","L3"):
+                join_delta = random.randint(180, 1825)
+            else:
+                join_delta = random.randint(365, 3650)
+            date_joined = date.today() - timedelta(days=join_delta)
+
+            # Pick designation matching dept + level
+            candidates = desig_by_dept_level.get((dept.code, level), [])
+            if not candidates:
+                # fallback: any designation for this level
+                candidates = [d for d in desig_map.values() if d.level_band == level]
+            if not candidates:
+                candidates = list(desig_map.values())
+            desig = random.choice(candidates)
+
+            city = office.city
+            state, pincode = STATES_BY_CITY.get(city, ("Unknown","000000"))
+            nationality = "Indian" if office.country == "India" else office.country
+
+            ctc_lo, ctc_hi = CTC_RANGE[level]
+            ctc = random.randint(ctc_lo // 1000, ctc_hi // 1000) * 1000
+
+            emp_status = random.choices(
+                ["Active","Active","Active","Active","Active","On-Leave","Resigned"],
+                weights=[70,10,5,5,5,3,2], k=1
+            )[0]
+            emp_type = random.choices(
+                ["Full-Time","Full-Time","Full-Time","Contract","Part-Time","Intern"],
+                weights=[60,15,10,10,3,2], k=1
+            )[0]
+            if level == "L1":
+                emp_type = "Intern"
+
+            emp = Employee(
+                emp_code=emp_code,
+                first_name=first,
+                last_name=last,
+                gender=gender,
+                date_of_birth=dob,
+                office_email=email,
+                personal_email=personal_email,
+                phone_personal=f"+91-{random.randint(6000000000,9999999999)}",
+                phone_office=f"+91-22-{random.randint(10000000,99999999)}",
+                emergency_contact_name=f"{random.choice(FEMALE_FIRST)} {last}",
+                emergency_contact_phone=f"+91-{random.randint(6000000000,9999999999)}",
+                emergency_contact_rel=random.choice(["Spouse","Parent","Parent","Sibling"]),
+                present_address=f"{random.randint(1,999)}, {random.choice(['MG Road','Park Street','Anna Salai','Linking Road','Brigade Road'])}, {city}",
+                city=city,
+                state=state,
+                pincode=pincode,
+                nationality=nationality,
+                blood_group=random.choice(BLOOD_GROUPS),
+                marital_status=random.choice(MARITAL),
+                department_id=dept.id,
+                designation_id=desig.id,
+                office_id=office.id,
+                manager_id=None,
+                employment_status=emp_status,
+                employment_type=emp_type,
+                date_joined=date_joined,
+                probation_end_date=date_joined + timedelta(days=180) if emp_type != "Intern" else None,
+                confirmation_date=date_joined + timedelta(days=180) if join_delta > 180 else None,
+            )
+            db.add(emp)
+            employees.append(emp)
+            emp_by_dept.setdefault(dept.code, []).append(emp)
+
+        db.flush()
+        print(f"  {len(employees)} employees inserted (pass 1)")
+
+        # Pass 2: assign managers
+        print("  Assigning managers...")
+        for emp in employees:
+            dept_emps = emp_by_dept.get(emp.department.code, [])
+            # find employees with higher level in same dept
+            senior = [
+                e for e in dept_emps
+                if e.id != emp.id and e.designation.level_band > emp.designation.level_band
+            ]
+            if senior:
+                emp.manager_id = random.choice(senior[:5]).id
+
+        db.flush()
+
+        # Update department heads (first L9+ employee in each dept)
+        print("  Setting department heads...")
+        for code, dept in dept_map.items():
+            seniors = [
+                e for e in emp_by_dept.get(code, [])
+                if e.designation.level_band in ("L9","L10")
+            ]
+            if not seniors:
+                seniors = [
+                    e for e in emp_by_dept.get(code, [])
+                    if e.designation.level_band in ("L8","L7")
+                ]
+            if seniors:
+                dept.head_id = seniors[0].id
+        db.flush()
+
+        emp_code_map = {e.emp_code: e for e in employees}
+        active_emps = [e for e in employees if e.employment_status == "Active"]
+        print(f"  {len(active_emps)} active employees")
+
+        # ------------------------------------------------------------------ #
+        # 8. Teams
+        # ------------------------------------------------------------------ #
+        print("Inserting teams...")
+        team_map = {}
+        for t in data["teams"]:
+            dept = dept_map[t["dept_code"]]
+            dept_emps = emp_by_dept.get(t["dept_code"], [])
+            leads = [e for e in dept_emps if e.designation.level_band in ("L5","L6","L7")]
+            lead = random.choice(leads) if leads else (dept_emps[0] if dept_emps else None)
+            team = Team(
+                name=t["name"], code=t["code"], description=t.get("description"),
+                department_id=dept.id, product_type=t["product_type"],
+                team_lead_id=lead.id if lead else None,
+            )
+            db.add(team)
+        db.flush()
+        for team in db.query(Team).all():
+            team_map[team.code] = team
+
+        # Add members: ~8-15 per team from the relevant dept
+        print("  Adding team members...")
+        for team in team_map.values():
+            dept_emps = emp_by_dept.get(team.department.code, [])
+            if not dept_emps:
+                continue
+            count = random.randint(8, min(15, len(dept_emps)))
+            members = random.sample(dept_emps, count)
+            for emp in members:
+                tm = TeamMember(
+                    team_id=team.id, employee_id=emp.id,
+                    role="Lead" if emp.id == team.team_lead_id else random.choice(["Member","Member","Senior","Member"]),
+                    joined_date=emp.date_joined + timedelta(days=random.randint(0, 90)),
+                )
+                db.add(tm)
+        db.flush()
+        print(f"  {len(team_map)} teams")
+
+        # ------------------------------------------------------------------ #
+        # 9. Salary structures
+        # ------------------------------------------------------------------ #
+        print("Inserting salary structures...")
+        for emp in employees:
+            level = emp.designation.level_band
+            ctc_lo, ctc_hi = CTC_RANGE[level]
+            ctc = random.randint(ctc_lo // 1000, ctc_hi // 1000) * 1000
+            sal = compute_salary(ctc)
+            ss = SalaryStructure(
+                employee_id=emp.id,
+                effective_from=emp.date_joined,
+                **sal,
+            )
+            db.add(ss)
+        db.flush()
+        print(f"  {len(employees)} salary structures")
+
+        # ------------------------------------------------------------------ #
+        # 10. Payroll records (last 12 months, Active employees)
+        # ------------------------------------------------------------------ #
+        print("Inserting payroll records...")
+        today = date.today()
+        payroll_months = []
+        d = today.replace(day=1)
+        for _ in range(12):
+            payroll_months.append((d.year, d.month))
+            d = (d - timedelta(days=1)).replace(day=1)
+
+        sal_map = {ss.employee_id: ss for ss in db.query(SalaryStructure).all()}
+        payroll_records = []
+        for emp in active_emps:
+            ss = sal_map.get(emp.id)
+            if not ss:
+                continue
+            # convert Decimal -> float once
+            gross_m  = float(ss.gross_monthly)
+            basic_m  = float(ss.basic_monthly)
+            hra_m    = float(ss.hra_monthly)
+            spec_m   = float(ss.special_allowance)
+            travel_m = float(ss.travel_allowance)
+            med_m    = float(ss.medical_allowance)
+            lta_m    = float(ss.lta_monthly)
+            pf_m     = float(ss.pf_employee)
+            ptax_m   = float(ss.professional_tax)
+            tds_m    = float(ss.tds_monthly)
+            for (yr, mo) in payroll_months:
+                days_in = calendar.monthrange(yr, mo)[1]
+                working = len(working_days_in_month(yr, mo))
+                absent = random.randint(0, 2)
+                leave_d = random.randint(0, 3)
+                wfh = random.randint(0, 5)
+                worked = max(1, working - absent - leave_d)
+                ratio = worked / working
+                gross = round(gross_m * ratio, 2)
+                basic = round(basic_m * ratio, 2)
+                hra = round(hra_m * ratio, 2)
+                special = round(spec_m * ratio, 2)
+                travel = round(travel_m * ratio, 2)
+                medical = round(med_m * ratio, 2)
+                lta = round(lta_m * ratio, 2)
+                pf_d = round(pf_m * ratio, 2)
+                prof_tax = ptax_m
+                tds = tds_m
+                total_ded = round(pf_d + prof_tax + tds, 2)
+                net = round(gross - total_ded, 2)
+                status = "Paid" if (yr, mo) < (today.year, today.month) else "Pending"
+                pay_date = date(yr, mo, 28) if status == "Paid" else None
+                payroll_records.append({
+                    "employee_id": emp.id,
+                    "payroll_month": mo,
+                    "payroll_year": yr,
+                    "days_in_month": days_in,
+                    "days_worked": worked,
+                    "days_absent": absent,
+                    "days_leave": leave_d,
+                    "days_wfh": wfh,
+                    "basic_paid": basic,
+                    "hra_paid": hra,
+                    "special_allowance": special,
+                    "travel_allowance": travel,
+                    "medical_allowance": medical,
+                    "lta_paid": lta,
+                    "gross_earnings": gross,
+                    "pf_deduction": pf_d,
+                    "professional_tax": prof_tax,
+                    "tds_deduction": tds,
+                    "other_deductions": 0,
+                    "total_deductions": total_ded,
+                    "net_pay": net,
+                    "payment_status": status,
+                    "payment_date": pay_date,
+                })
+
+        db.execute(PayrollRecord.__table__.insert(), payroll_records)
+        db.flush()
+        print(f"  {len(payroll_records)} payroll records")
+
+        # ------------------------------------------------------------------ #
+        # 11. Attendance (last 6 months)
+        # ------------------------------------------------------------------ #
+        print("Inserting attendance records...")
+        attendance_rows = []
+        att_months = payroll_months[:6]
+
+        STATUS_WEIGHTS = ["Present"]*60 + ["WFH"]*18 + ["Present"]*5 + ["Half-Day"]*3 + ["Absent"]*4 + ["On-Leave"]*10
+        CHECK_IN_TIMES = ["08:45","09:00","09:15","09:30","09:45","10:00"]
+        CHECK_OUT_TIMES = ["17:30","18:00","18:30","19:00","19:30","20:00"]
+
+        for emp in active_emps:
+            for (yr, mo) in att_months:
+                for d in working_days_in_month(yr, mo):
+                    if d > today:
+                        continue
+                    st = random.choice(STATUS_WEIGHTS)
+                    cin = random.choice(CHECK_IN_TIMES) if st in ("Present","WFH","Half-Day") else None
+                    cout = random.choice(CHECK_OUT_TIMES) if cin else None
+                    hrs = None
+                    if cin and cout:
+                        h_in = int(cin.split(":")[0]) + int(cin.split(":")[1])/60
+                        h_out = int(cout.split(":")[0]) + int(cout.split(":")[1])/60
+                        hrs = round(h_out - h_in, 2)
+                        if st == "Half-Day":
+                            hrs = round(hrs / 2, 2)
+                    attendance_rows.append({
+                        "employee_id": emp.id,
+                        "attendance_date": d,
+                        "status": st,
+                        "check_in": cin,
+                        "check_out": cout,
+                        "hours_worked": hrs,
+                    })
+
+            if len(attendance_rows) > 50000:
+                db.execute(AttendanceRecord.__table__.insert(), attendance_rows)
+                db.flush()
+                attendance_rows = []
+
+        if attendance_rows:
+            db.execute(AttendanceRecord.__table__.insert(), attendance_rows)
+            db.flush()
+        total_att = db.query(AttendanceRecord).count()
+        print(f"  {total_att} attendance records")
+
+        # ------------------------------------------------------------------ #
+        # 12. Leave balances (2025, 2026)
+        # ------------------------------------------------------------------ #
+        print("Inserting leave balances...")
+        lb_rows = []
+        for emp in employees:
+            for yr in [2025, 2026]:
+                for lt in leave_type_map.values():
+                    if lt.code == "LOP":
+                        continue
+                    allocated = lt.days_per_year
+                    used = round(random.uniform(0, min(allocated * 0.6, 15)), 1)
+                    balance = round(allocated - used, 1)
+                    lb_rows.append({
+                        "employee_id": emp.id,
+                        "leave_type_id": lt.id,
+                        "year": yr,
+                        "allocated": allocated,
+                        "used": used,
+                        "pending": 0,
+                        "balance": balance,
+                    })
+        db.execute(LeaveBalance.__table__.insert(), lb_rows)
+        db.flush()
+        print(f"  {len(lb_rows)} leave balance records")
+
+        # ------------------------------------------------------------------ #
+        # 13. Leave applications (~2 per active employee)
+        # ------------------------------------------------------------------ #
+        print("Inserting leave applications...")
+        la_rows = []
+        leave_type_list = [lt for lt in leave_type_map.values() if lt.code not in ("LOP","ML","PL")]
+        for emp in active_emps[:1000]:  # limit to keep DB size manageable
+            for _ in range(random.randint(1, 3)):
+                lt = random.choice(leave_type_list)
+                start = random_date(date(2025, 1, 1), date.today() - timedelta(days=1))
+                num_days = random.randint(1, 5)
+                end = start + timedelta(days=num_days - 1)
+                status = random.choice(["Approved","Approved","Approved","Pending","Rejected"])
+                manager_emps = [e for e in emp_by_dept.get(emp.department.code, []) if e.id != emp.id and e.designation.level_band > emp.designation.level_band]
+                approver_id = manager_emps[0].id if manager_emps else None
+                la_rows.append({
+                    "employee_id": emp.id,
+                    "leave_type_id": lt.id,
+                    "start_date": start,
+                    "end_date": end,
+                    "num_days": num_days,
+                    "reason": random.choice(["Personal work","Medical appointment","Family function","Travel","Rest"]),
+                    "status": status,
+                    "approved_by_id": approver_id if status in ("Approved","Rejected") else None,
+                    "approved_at": datetime.now() if status in ("Approved","Rejected") else None,
+                    "rejection_reason": "Insufficient leave balance" if status == "Rejected" else None,
+                })
+        db.execute(LeaveApplication.__table__.insert(), la_rows)
+        db.flush()
+        print(f"  {len(la_rows)} leave applications")
+
+        # ------------------------------------------------------------------ #
+        # 14. Employee skills
+        # ------------------------------------------------------------------ #
+        print("Inserting employee skills...")
+        es_rows = []
+        seen_pairs = set()
+        for emp in employees:
+            pool = SKILL_POOL_BY_DEPT.get(emp.department.code, ["Communication","Problem Solving"])
+            # filter to skills that exist in skill_map
+            available = [s for s in pool if s in skill_map]
+            if not available:
+                available = list(skill_map.keys())[:5]
+            num_skills = random.randint(2, min(6, len(available)))
+            chosen = random.sample(available, num_skills)
+            for sname in chosen:
+                pair = (emp.id, skill_map[sname].id)
+                if pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
+                es_rows.append({
+                    "employee_id": emp.id,
+                    "skill_id": skill_map[sname].id,
+                    "proficiency": random.choice(["Beginner","Intermediate","Intermediate","Advanced","Expert"]),
+                    "years_exp": round(random.uniform(0.5, 8), 1),
+                })
+        db.execute(EmployeeSkill.__table__.insert(), es_rows)
+        db.flush()
+        print(f"  {len(es_rows)} employee skills")
+
+        # ------------------------------------------------------------------ #
+        # 15. Certifications (for ~30% of employees)
+        # ------------------------------------------------------------------ #
+        print("Inserting certifications...")
+        CERTS = [
+            ("AWS Solutions Architect", "Amazon Web Services"),
+            ("Azure Developer Associate", "Microsoft"),
+            ("PMP", "PMI"),
+            ("Scrum Master", "Scrum Alliance"),
+            ("VLSI Design Professional", "IEEE"),
+            ("Six Sigma Black Belt", "ASQ"),
+            ("CFA Level 1", "CFA Institute"),
+            ("CISSP", "ISC2"),
+            ("Kubernetes Administrator", "CNCF"),
+            ("Google Cloud Professional", "Google"),
+        ]
+        cert_rows = []
+        for emp in random.sample(employees, len(employees) // 3):
+            num_certs = random.randint(1, 2)
+            for cert_name, org in random.sample(CERTS, num_certs):
+                issue = random_date(date(2018, 1, 1), date.today() - timedelta(days=180))
+                cert_rows.append({
+                    "employee_id": emp.id,
+                    "name": cert_name,
+                    "issuing_org": org,
+                    "issue_date": issue,
+                    "expiry_date": date(issue.year + 3, issue.month, issue.day),
+                    "is_verified": random.choice([True, False]),
+                })
+        db.execute(Certification.__table__.insert(), cert_rows)
+        db.flush()
+        print(f"  {len(cert_rows)} certifications")
+
+        # ------------------------------------------------------------------ #
+        # 16. Project assignments
+        # ------------------------------------------------------------------ #
+        print("Inserting project assignments...")
+        pa_rows = []
+        proj_list = db.query(Project).all()
+        seen_proj_emp = set()
+        for proj in proj_list:
+            dept_emps = emp_by_dept.get(proj.department.code if proj.department else "SWD", active_emps[:50])
+            count = random.randint(5, min(15, len(dept_emps)))
+            members = random.sample(dept_emps, count)
+            roles = ["Project Manager","Lead Developer","Developer","Senior Developer","QA Engineer","Business Analyst","DevOps","Designer"]
+            for idx, emp in enumerate(members):
+                pair = (proj.id, emp.id)
+                if pair in seen_proj_emp:
+                    continue
+                seen_proj_emp.add(pair)
+                pa_rows.append({
+                    "project_id": proj.id,
+                    "employee_id": emp.id,
+                    "role": roles[idx % len(roles)],
+                    "allocation_pct": random.choice([50, 75, 100, 100, 100]),
+                    "start_date": proj.start_date,
+                    "end_date": proj.end_date,
+                    "is_billable": proj.project_type == "Client",
+                })
+        db.execute(ProjectAssignment.__table__.insert(), pa_rows)
+        db.flush()
+        print(f"  {len(pa_rows)} project assignments")
+
+        # ------------------------------------------------------------------ #
+        # 17. Assets
+        # ------------------------------------------------------------------ #
+        print("Inserting assets + assignments...")
+        LAPTOP_BRANDS = [("Dell","Latitude 5520"),("HP","EliteBook 840"),("Lenovo","ThinkPad T14"),("Apple","MacBook Pro 14"),("Asus","ZenBook Pro")]
+        PHONE_BRANDS  = [("Apple","iPhone 14"),("Samsung","Galaxy S22"),("OnePlus","10 Pro")]
+        asset_rows = []
+        aa_rows = []
+        asset_counter = 1
+
+        # Laptop for each employee
+        for emp in employees:
+            brand, model = random.choice(LAPTOP_BRANDS)
+            acode = f"ASST{asset_counter:04d}"
+            asset_counter += 1
+            asset_rows.append({
+                "asset_code": acode,
+                "asset_type": "Laptop",
+                "brand": brand,
+                "model": model,
+                "serial_number": f"SN{random.randint(10000000,99999999)}",
+                "purchase_date": emp.date_joined - timedelta(days=random.randint(0,30)),
+                "warranty_till": emp.date_joined + timedelta(days=1095),
+                "status": "Assigned",
+            })
+            aa_rows.append({
+                "asset_id": asset_counter - 1,  # placeholder, updated after flush
+                "employee_id": emp.id,
+                "assigned_date": emp.date_joined,
+                "condition_at_assign": "New",
+            })
+
+        # Access cards
+        for emp in employees:
+            acode = f"ASST{asset_counter:04d}"
+            asset_counter += 1
+            asset_rows.append({
+                "asset_code": acode,
+                "asset_type": "Access Card",
+                "brand": "HID",
+                "model": "Proximity Card",
+                "serial_number": f"AC{random.randint(100000,999999)}",
+                "purchase_date": emp.date_joined,
+                "warranty_till": None,
+                "status": "Assigned",
+            })
+
+        # Bulk insert assets
+        db.execute(Asset.__table__.insert(), asset_rows)
+        db.flush()
+
+        # Now do asset assignments (asset id = row index + 1 from db)
+        all_assets = db.query(Asset).order_by(Asset.id).all()
+        laptop_assets = [a for a in all_assets if a.asset_type == "Laptop"]
+        card_assets   = [a for a in all_assets if a.asset_type == "Access Card"]
+
+        aa_final = []
+        for idx, emp in enumerate(employees):
+            if idx < len(laptop_assets):
+                aa_final.append({
+                    "asset_id": laptop_assets[idx].id,
+                    "employee_id": emp.id,
+                    "assigned_date": emp.date_joined,
+                    "condition_at_assign": "New",
+                })
+            if idx < len(card_assets):
+                aa_final.append({
+                    "asset_id": card_assets[idx].id,
+                    "employee_id": emp.id,
+                    "assigned_date": emp.date_joined,
+                    "condition_at_assign": "New",
+                })
+        db.execute(AssetAssignment.__table__.insert(), aa_final)
+        db.flush()
+        print(f"  {len(asset_rows)} assets, {len(aa_final)} assignments")
+
+        # ------------------------------------------------------------------ #
+        # 18. Documents
+        # ------------------------------------------------------------------ #
+        print("Inserting documents...")
+        doc_rows = []
+        PAN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        for emp in employees:
+            pan = "".join(random.choices(PAN_CHARS, k=5)) + "".join(random.choices("0123456789", k=4)) + random.choice(PAN_CHARS)
+            aadhaar = " ".join(["".join(random.choices("0123456789", k=4)) for _ in range(3)])
+            doc_rows.append({
+                "employee_id": emp.id,
+                "doc_type": "PAN",
+                "doc_number": pan,
+                "is_verified": True,
+                "uploaded_at": datetime.combine(emp.date_joined, datetime.min.time()),
+            })
+            doc_rows.append({
+                "employee_id": emp.id,
+                "doc_type": "Aadhaar",
+                "doc_number": aadhaar,
+                "is_verified": True,
+                "uploaded_at": datetime.combine(emp.date_joined, datetime.min.time()),
+            })
+        db.execute(Document.__table__.insert(), doc_rows)
+        db.flush()
+        print(f"  {len(doc_rows)} documents")
+
+        # ------------------------------------------------------------------ #
+        # Commit everything
+        # ------------------------------------------------------------------ #
+        db.commit()
+        print("\n=== Database seeded successfully! ===")
+        print(f"  Employees    : {db.query(Employee).count()}")
+        print(f"  Departments  : {db.query(Department).count()}")
+        print(f"  Teams        : {db.query(Team).count()}")
+        print(f"  Offices      : {db.query(Office).count()}")
+        print(f"  Payroll rows : {db.query(PayrollRecord).count()}")
+        print(f"  Attendance   : {db.query(AttendanceRecord).count()}")
+        print(f"  Skills       : {db.query(EmployeeSkill).count()}")
+        print(f"  Projects     : {db.query(Project).count()}")
+        print(f"  Assets       : {db.query(Asset).count()}")
+
+    except Exception as e:
+        db.rollback()
+        raise e
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main()

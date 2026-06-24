@@ -1,0 +1,29 @@
+# Secrets
+.env
+
+# Python virtual environments
+.venv/
+mcp/.venv/
+
+# Database
+db/*.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Node
+webui/node_modules/
+webui/dist/
+
+# Logs
+/tmp/erp_*.log
+*.log
+
+# OS
+.DS_Store
+
+# Local agent / editor settings
+.claude/
