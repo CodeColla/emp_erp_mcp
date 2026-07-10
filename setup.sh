@@ -11,23 +11,30 @@ echo "========================================"
 echo "  TechCorp ERP — Setup"
 echo "========================================"
 
-# 1. Python venv for API + populate (Python 3.9)
+# 0. Sanity: Python 3.10+ and Node 20+
+PY=python3
+if ! $PY -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+  echo "ERROR: python3 >= 3.10 required (found: $($PY --version 2>&1))"
+  exit 1
+fi
+if ! node -e 'process.exit(parseInt(process.versions.node) >= 20 ? 0 : 1)' 2>/dev/null; then
+  echo "ERROR: Node.js >= 20 required for Vite (found: $(node --version 2>&1))"
+  echo "  Install via nvm:  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash && nvm install 22"
+  exit 1
+fi
+
+# 1. Python venv for API + populate
 echo ""
-echo "[1] Creating .venv (Python 3.9) for API..."
-python3 -m venv .venv
+echo "[1] Creating .venv for API..."
+$PY -m venv .venv
 .venv/bin/pip install --upgrade pip -q
 .venv/bin/pip install -r api/requirements.txt -q
 echo "    Done — $(.venv/bin/python --version)"
 
-# 2. Python venv for MCP server (requires Python 3.10+)
+# 2. Python venv for MCP server
 echo ""
-echo "[2] Creating mcp/.venv (Python 3.12) for MCP server..."
-if ! /usr/local/bin/python3.12 --version &>/dev/null; then
-  echo "    ERROR: python3.12 not found at /usr/local/bin/python3.12"
-  echo "    Install via: brew install python@3.12"
-  exit 1
-fi
-/usr/local/bin/python3.12 -m venv mcp/.venv
+echo "[2] Creating mcp/.venv for MCP server..."
+$PY -m venv mcp/.venv
 mcp/.venv/bin/pip install --upgrade pip -q
 mcp/.venv/bin/pip install -r mcp/requirements.txt -q
 echo "    Done — $(mcp/.venv/bin/python --version)"
@@ -43,19 +50,37 @@ echo ""
 echo "[4] Seeding the database (this takes ~30s)..."
 .venv/bin/python populate.py
 
-# 5. .env for Gemini API key
+# 5. .env — Gemini key + generated secrets
 echo ""
-echo "[5] Checking .env for Gemini API key..."
+echo "[5] Checking .env..."
 if [ ! -f ".env" ]; then
   cp .env.example .env
   echo "    Created .env from template."
 fi
+# Auto-generate auth/encryption secrets if still blank (idempotent)
+gen_secret() {
+  local key="$1" cmd="$2"
+  if grep -qE "^${key}=\s*$" .env 2>/dev/null; then
+    local val
+    val=$(.venv/bin/python -c "$cmd")
+    sed -i.bak "s|^${key}=.*|${key}=${val}|" .env && rm -f .env.bak
+    echo "    Generated ${key}"
+  fi
+}
+gen_secret JWT_SECRET   "import secrets; print(secrets.token_urlsafe(48))"
+gen_secret PII_ENC_KEY  "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+gen_secret PII_INDEX_KEY "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
 if grep -q "your_key_here" .env 2>/dev/null; then
   echo "    ⚠️  ACTION NEEDED: edit .env and set GEMINI_API_KEY"
   echo "        Get a free key at: https://aistudio.google.com/apikey"
 else
-  echo "    .env already has a key."
+  echo "    Gemini key present."
 fi
+
+# 6. First login account
+echo ""
+echo "[6] Create your first login (admin):"
+echo "    .venv/bin/python -m api.auth create-user --email you@company.in --password '<pw>' --role admin"
 
 echo ""
 echo "========================================"

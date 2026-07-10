@@ -1,10 +1,11 @@
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard, Users, Building2, UsersRound,
-  FileBarChart, FileText, MessageSquare, ChevronDown,
+  FileBarChart, FileText, MessageSquare, ChevronDown, LogOut,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../../lib/utils";
+import { useAuth, PAYROLL_ROLES } from "../../lib/auth";
 
 const LINKS = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard", exact: true },
@@ -13,13 +14,23 @@ const LINKS = [
   { to: "/teams", icon: UsersRound, label: "Teams" },
 ];
 
-const REPORT_LINKS = [
-  { to: "/reports/attendance", icon: FileBarChart, label: "Attendance" },
-  { to: "/reports/payroll", icon: FileText, label: "Payroll" },
-];
+const ROLE_LABELS: Record<string, string> = {
+  admin: "Admin",
+  hr: "HR",
+  payroll_admin: "Payroll",
+  employee: "Employee",
+};
 
 export default function Sidebar() {
   const [reportsOpen, setReportsOpen] = useState(true);
+  const { user, logout } = useAuth();
+
+  // Payroll report is 403 for the employee role — don't offer the link.
+  const canSeePayroll = !!user && (PAYROLL_ROLES as readonly string[]).includes(user.role);
+  const REPORT_LINKS = [
+    { to: "/reports/attendance", icon: FileBarChart, label: "Attendance" },
+    ...(canSeePayroll ? [{ to: "/reports/payroll", icon: FileText, label: "Payroll" }] : []),
+  ];
 
   return (
     <aside className="w-64 min-h-screen bg-slate-900 text-slate-200 flex flex-col shadow-xl flex-shrink-0">
@@ -101,7 +112,25 @@ export default function Sidebar() {
         </NavLink>
       </nav>
 
-      <div className="px-4 py-3 border-t border-slate-700 text-xs text-slate-500">
+      {/* Signed-in user */}
+      {user && (
+        <div className="px-4 py-3 border-t border-slate-700">
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-slate-200 truncate">{user.email}</p>
+              <p className="text-xs text-slate-500">{ROLE_LABELS[user.role] ?? user.role}</p>
+            </div>
+            <button
+              onClick={logout}
+              title="Sign out"
+              className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="px-4 py-2 border-t border-slate-800 text-xs text-slate-600">
         v1.0.0 &mdash; TechCorp ERP
       </div>
     </aside>

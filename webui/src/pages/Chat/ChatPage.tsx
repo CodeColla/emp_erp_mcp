@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Send, Bot, User, Loader2, Zap, Sparkles } from "lucide-react";
 import ChatThreadSidebar from "../../components/chat/ChatThreadSidebar";
 import MarkdownMessage from "../../components/chat/MarkdownMessage";
-import api from "../../lib/api";
+import api, { getToken } from "../../lib/api";
 import type { ChatMessage, ChatThreadDetail } from "../../types";
 
 const SUGGESTED = [
@@ -63,7 +63,10 @@ export default function ChatPage() {
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() ?? ""}`,
+        },
         body: JSON.stringify({ thread_id: activeThreadId, message: msg }),
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
