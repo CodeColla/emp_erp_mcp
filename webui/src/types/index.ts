@@ -224,3 +224,102 @@ export interface ChatThreadDetail {
   updated_at: string;
   messages: ChatMessage[];
 }
+
+// ── Phase 1: document vault + onboarding + audit ─────────────────────────────
+
+export interface EmployeeDocument {
+  id: number;
+  employee_id: number;
+  doc_type: string;
+  original_filename: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+  status: "Pending" | "Verified" | "Rejected";
+  expiry_date: string | null;
+  uploaded_at: string;
+  verified_at: string | null;
+  rejection_reason: string | null;
+  emp_code?: string;
+  employee_name?: string;
+}
+
+export interface OnboardingTemplateItem {
+  id: number;
+  title: string;
+  description: string | null;
+  required_doc_type: string | null;
+  assignee_role: "employee" | "hr";
+  due_days: number;
+  sort_order: number;
+}
+
+export interface OnboardingTemplate {
+  id: number;
+  name: string;
+  description: string | null;
+  is_default: boolean;
+  is_active: boolean;
+  items: OnboardingTemplateItem[];
+}
+
+export interface OnboardingTask {
+  id: number;
+  title: string;
+  description: string | null;
+  required_doc_type: string | null;
+  assignee_role: "employee" | "hr";
+  due_date: string | null;
+  status: "Pending" | "Done" | "Skipped";
+  completed_at: string | null;
+  sort_order: number;
+}
+
+export interface OnboardingChecklist {
+  id: number;
+  employee_id: number;
+  template_id: number;
+  created_at: string;
+  completed_at: string | null;
+  tasks: OnboardingTask[];
+}
+
+export interface ChecklistSummary {
+  checklist_id: number;
+  employee_id: number;
+  emp_code: string;
+  employee_name: string;
+  created_at: string;
+  total_tasks: number;
+  done_tasks: number;
+  overdue_tasks: number;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  actor_email: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface StatutoryProfile {
+  employee_id: number;
+  aadhaar_last4: string | null;
+  pan_last4: string | null;
+  bank_account_last4: string | null;
+  bank_ifsc: string | null;
+  name_as_per_bank: string | null;
+  has_uan: boolean;
+  has_pf: boolean;
+  has_esi: boolean;
+  aadhaar_number?: string | null;
+  pan_number?: string | null;
+  uan_number?: string | null;
+  pf_number?: string | null;
+  esi_number?: string | null;
+  bank_account_number?: string | null;
+}

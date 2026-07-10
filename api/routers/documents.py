@@ -89,6 +89,11 @@ class DocumentOut(BaseModel):
     rejection_reason: Optional[str]
 
 
+class QueueDocumentOut(DocumentOut):
+    emp_code: str
+    employee_name: str
+
+
 class RejectRequest(BaseModel):
     reason: str
 
@@ -172,17 +177,26 @@ def list_employee_documents(
     )
 
 
-@router.get("/queue", response_model=List[DocumentOut])
+@router.get("/queue", response_model=List[QueueDocumentOut])
 def verification_queue(
     db: Session = Depends(get_db),
     _: Principal = Depends(require_roles("hr")),
 ):
-    return (
-        db.query(Document)
+    rows = (
+        db.query(Document, Employee.emp_code, Employee.first_name, Employee.last_name)
+        .join(Employee, Document.employee_id == Employee.id)
         .filter(Document.status == "Pending", Document.storage_key.isnot(None))
         .order_by(Document.uploaded_at.asc())
         .all()
     )
+    return [
+        QueueDocumentOut(
+            **DocumentOut.model_validate(doc).model_dump(),
+            emp_code=code,
+            employee_name=f"{first} {last}",
+        )
+        for doc, code, first, last in rows
+    ]
 
 
 @router.get("/{doc_id}/download")
