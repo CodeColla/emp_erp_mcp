@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -61,7 +61,7 @@ def login(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
-    user.last_login = datetime.utcnow()
+    user.last_login = datetime.now(timezone.utc)
     principal = Principal(id=user.id, email=user.email, role=user.role, employee_id=user.employee_id)
     log_action(db, principal, "login", "user", user.id, request=request)
     db.commit()

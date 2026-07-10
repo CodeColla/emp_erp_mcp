@@ -270,7 +270,7 @@ async def chat(
             ))
             t = s.get(ChatThread, thread_id)
             if t:
-                t.updated_at = datetime.utcnow()
+                t.updated_at = datetime.now()
             s.commit()
         finally:
             s.close()
