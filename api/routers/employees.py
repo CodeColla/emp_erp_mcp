@@ -100,6 +100,9 @@ def create_employee(
     emp = Employee(**payload.model_dump())
     db.add(emp)
     db.flush()
+    # New joiner → spawn the default onboarding checklist (no-op if none defined)
+    from api.services.onboarding_service import instantiate_default_checklist
+    instantiate_default_checklist(db, emp)
     log_action(
         db, principal, "create", "employee", emp.id,
         after={"emp_code": emp.emp_code, "email": emp.office_email}, request=request,

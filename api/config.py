@@ -48,6 +48,19 @@ class Settings(BaseSettings):
     mcp_port: int = 5006
     mcp_auth_token: str = ""  # empty = no bearer check (only safe on localhost)
 
+    # ── Document vault (MinIO / any S3-compatible store) ────────────────────
+    s3_endpoint: str = "http://localhost:9000"
+    s3_access_key: str = "erp-minio"
+    s3_secret_key: str = "erp-minio-secret"
+    s3_bucket: str = "erp-documents"
+    s3_presign_expiry_seconds: int = 300
+    max_upload_mb: int = 10
+
+    # ── Upload virus scanning (ClamAV via docker-compose; off by default) ────
+    clamav_enabled: bool = False
+    clamav_host: str = "127.0.0.1"
+    clamav_port: int = 3310
+
     # ── LLM (Gemini) ────────────────────────────────────────────────────────
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-pro"

@@ -436,18 +436,122 @@ class AssetAssignment(Base):
 
 
 class Document(Base):
+    """Employee document vault entry. The file itself lives in object storage
+    (api/storage.py) under `storage_key`; it is only reachable through a
+    short-lived presigned URL issued after an RBAC check."""
+
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
     doc_type: Mapped[str] = mapped_column(String(50), nullable=False)
     doc_number: Mapped[Optional[str]] = mapped_column(String(50))
-    file_path: Mapped[Optional[str]] = mapped_column(String(500))
+    file_path: Mapped[Optional[str]] = mapped_column(String(500))  # legacy (pre-vault rows)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
     expiry_date: Mapped[Optional[date]] = mapped_column(Date)
 
+    # Vault fields (Phase 1)
+    storage_key: Mapped[Optional[str]] = mapped_column(String(500), unique=True)
+    original_filename: Mapped[Optional[str]] = mapped_column(String(300))
+    mime_type: Mapped[Optional[str]] = mapped_column(String(100))
+    size_bytes: Mapped[Optional[int]] = mapped_column(Integer)
+    checksum_sha256: Mapped[Optional[str]] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending")  # Pending|Verified|Rejected
+    uploaded_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    verified_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(Text)
+
     employee: Mapped["Employee"] = relationship("Employee", back_populates="documents")
+
+    __table_args__ = (
+        Index("ix_documents_emp", "employee_id"),
+        Index("ix_documents_status", "status"),
+        Index("ix_documents_expiry", "expiry_date"),
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Onboarding checklists (Phase 1)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class OnboardingTemplate(Base):
+    """Reusable checklist blueprint. The template flagged is_default is
+    instantiated automatically whenever a new employee is created."""
+
+    __tablename__ = "onboarding_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    items: Mapped[List["OnboardingTemplateItem"]] = relationship(
+        "OnboardingTemplateItem", back_populates="template",
+        cascade="all, delete-orphan", order_by="OnboardingTemplateItem.sort_order",
+    )
+
+
+class OnboardingTemplateItem(Base):
+    __tablename__ = "onboarding_template_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    template_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("onboarding_templates.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    # When set, uploading a document of this doc_type auto-completes the task.
+    required_doc_type: Mapped[Optional[str]] = mapped_column(String(50))
+    assignee_role: Mapped[str] = mapped_column(String(20), nullable=False, default="employee")  # employee|hr
+    due_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)  # from checklist creation
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    template: Mapped["OnboardingTemplate"] = relationship("OnboardingTemplate", back_populates="items")
+
+
+class OnboardingChecklist(Base):
+    __tablename__ = "onboarding_checklists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("employees.id"), nullable=False, unique=True
+    )
+    template_id: Mapped[int] = mapped_column(Integer, ForeignKey("onboarding_templates.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+    employee: Mapped["Employee"] = relationship("Employee")
+    template: Mapped["OnboardingTemplate"] = relationship("OnboardingTemplate")
+    tasks: Mapped[List["OnboardingTask"]] = relationship(
+        "OnboardingTask", back_populates="checklist",
+        cascade="all, delete-orphan", order_by="OnboardingTask.sort_order",
+    )
+
+
+class OnboardingTask(Base):
+    __tablename__ = "onboarding_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    checklist_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("onboarding_checklists.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    required_doc_type: Mapped[Optional[str]] = mapped_column(String(50))
+    assignee_role: Mapped[str] = mapped_column(String(20), nullable=False, default="employee")
+    due_date: Mapped[Optional[date]] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending")  # Pending|Done|Skipped
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    completed_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    checklist: Mapped["OnboardingChecklist"] = relationship("OnboardingChecklist", back_populates="tasks")
+
+    __table_args__ = (Index("ix_onb_task_checklist", "checklist_id"),)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
