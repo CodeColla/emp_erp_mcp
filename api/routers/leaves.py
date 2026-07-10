@@ -1,8 +1,10 @@
 from datetime import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 
+from api.audit import log_action
+from api.auth import Principal, require_roles
 from api.database import get_db
 from api.models import LeaveType, LeaveBalance, LeaveApplication, Employee
 from api.schemas.leave import (
@@ -77,29 +79,54 @@ def create_application(payload: LeaveApplicationCreate, db: Session = Depends(ge
     return LeaveApplicationResponse.model_validate(app)
 
 
+# Interim guard: approvals are HR-only until Phase 2 adds manager-chain routing
+# (Employee.manager_id). The approver comes from the token, never the client.
+
 @router.patch("/applications/{app_id}/approve", response_model=LeaveApplicationResponse)
-def approve_application(app_id: int, approver_id: int, db: Session = Depends(get_db)):
+def approve_application(
+    app_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_roles("hr")),
+):
     app = db.get(LeaveApplication, app_id)
     if not app:
         raise HTTPException(status_code=404, detail="Application not found")
     if app.status != "Pending":
         raise HTTPException(status_code=400, detail="Only pending applications can be approved")
     app.status = "Approved"
-    app.approved_by_id = approver_id
+    app.approved_by_id = principal.employee_id
     app.approved_at = datetime.now()
+    log_action(
+        db, principal, "update", "leave_application", app_id,
+        before={"status": "Pending"}, after={"status": "Approved"}, request=request,
+    )
     db.commit()
     db.refresh(app)
     return LeaveApplicationResponse.model_validate(app)
 
 
 @router.patch("/applications/{app_id}/reject", response_model=LeaveApplicationResponse)
-def reject_application(app_id: int, payload: LeaveRejectRequest, approver_id: int, db: Session = Depends(get_db)):
+def reject_application(
+    app_id: int,
+    payload: LeaveRejectRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_roles("hr")),
+):
     app = db.get(LeaveApplication, app_id)
     if not app:
         raise HTTPException(status_code=404, detail="Application not found")
+    if app.status != "Pending":
+        raise HTTPException(status_code=400, detail="Only pending applications can be rejected")
     app.status = "Rejected"
     app.rejection_reason = payload.rejection_reason
+    app.approved_by_id = principal.employee_id
     app.approved_at = datetime.now()
+    log_action(
+        db, principal, "update", "leave_application", app_id,
+        before={"status": "Pending"}, after={"status": "Rejected"}, request=request,
+    )
     db.commit()
     db.refresh(app)
     return LeaveApplicationResponse.model_validate(app)

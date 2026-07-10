@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import Team, TeamMember, Employee
 from api.schemas.team import TeamCreate, TeamUpdate, TeamMemberCreate, TeamResponse, TeamMemberResponse
@@ -53,7 +54,7 @@ def get_team(team_id: int, db: Session = Depends(get_db)):
     return resp
 
 
-@router.post("/", response_model=TeamResponse, status_code=201)
+@router.post("/", response_model=TeamResponse, status_code=201, dependencies=[Depends(require_roles("hr"))])
 def create_team(payload: TeamCreate, db: Session = Depends(get_db)):
     team = Team(**payload.model_dump())
     db.add(team)
@@ -62,7 +63,7 @@ def create_team(payload: TeamCreate, db: Session = Depends(get_db)):
     return get_team(team.id, db)
 
 
-@router.put("/{team_id}", response_model=TeamResponse)
+@router.put("/{team_id}", response_model=TeamResponse, dependencies=[Depends(require_roles("hr"))])
 def update_team(team_id: int, payload: TeamUpdate, db: Session = Depends(get_db)):
     team = db.get(Team, team_id)
     if not team:
@@ -73,7 +74,7 @@ def update_team(team_id: int, payload: TeamUpdate, db: Session = Depends(get_db)
     return get_team(team_id, db)
 
 
-@router.delete("/{team_id}", status_code=204)
+@router.delete("/{team_id}", status_code=204, dependencies=[Depends(require_roles("hr"))])
 def delete_team(team_id: int, db: Session = Depends(get_db)):
     team = db.get(Team, team_id)
     if not team:
@@ -96,7 +97,7 @@ def get_members(team_id: int, db: Session = Depends(get_db)):
     return [TeamMemberResponse.model_validate(m) for m in members]
 
 
-@router.post("/{team_id}/members", response_model=TeamMemberResponse, status_code=201)
+@router.post("/{team_id}/members", response_model=TeamMemberResponse, status_code=201, dependencies=[Depends(require_roles("hr"))])
 def add_member(team_id: int, payload: TeamMemberCreate, db: Session = Depends(get_db)):
     team = db.get(Team, team_id)
     if not team:
@@ -118,7 +119,7 @@ def add_member(team_id: int, payload: TeamMemberCreate, db: Session = Depends(ge
     return TeamMemberResponse.model_validate(tm)
 
 
-@router.delete("/{team_id}/members/{emp_id}", status_code=204)
+@router.delete("/{team_id}/members/{emp_id}", status_code=204, dependencies=[Depends(require_roles("hr"))])
 def remove_member(team_id: int, emp_id: int, db: Session = Depends(get_db)):
     from datetime import date
     tm = db.query(TeamMember).filter(

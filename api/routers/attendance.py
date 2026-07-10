@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import extract, func
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import AttendanceRecord, Employee
 from api.schemas.attendance import (
@@ -77,7 +78,11 @@ def attendance_summary(
 
 
 @router.post("/bulk", status_code=201)
-def bulk_attendance(payload: AttendanceBulkRequest, db: Session = Depends(get_db)):
+def bulk_attendance(
+    payload: AttendanceBulkRequest,
+    db: Session = Depends(get_db),
+    _: object = Depends(require_roles("hr")),
+):
     rows = [r.model_dump() for r in payload.records]
     db.execute(AttendanceRecord.__table__.insert(), rows)
     db.commit()
@@ -85,7 +90,12 @@ def bulk_attendance(payload: AttendanceBulkRequest, db: Session = Depends(get_db
 
 
 @router.patch("/{record_id}", response_model=AttendanceResponse)
-def update_attendance(record_id: int, payload: AttendanceUpdate, db: Session = Depends(get_db)):
+def update_attendance(
+    record_id: int,
+    payload: AttendanceUpdate,
+    db: Session = Depends(get_db),
+    _: object = Depends(require_roles("hr")),
+):
     r = db.get(AttendanceRecord, record_id)
     if not r:
         raise HTTPException(status_code=404, detail="Record not found")

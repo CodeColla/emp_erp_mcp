@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import Office, Employee
 from api.schemas.office import OfficeCreate, OfficeUpdate, OfficeResponse
@@ -33,7 +34,7 @@ def get_office(office_id: int, db: Session = Depends(get_db)):
     return _with_headcount(office, db)
 
 
-@router.post("/", response_model=OfficeResponse, status_code=201)
+@router.post("/", response_model=OfficeResponse, status_code=201, dependencies=[Depends(require_roles("hr"))])
 def create_office(payload: OfficeCreate, db: Session = Depends(get_db)):
     office = Office(**payload.model_dump())
     db.add(office)
@@ -42,7 +43,7 @@ def create_office(payload: OfficeCreate, db: Session = Depends(get_db)):
     return _with_headcount(office, db)
 
 
-@router.put("/{office_id}", response_model=OfficeResponse)
+@router.put("/{office_id}", response_model=OfficeResponse, dependencies=[Depends(require_roles("hr"))])
 def update_office(office_id: int, payload: OfficeUpdate, db: Session = Depends(get_db)):
     office = db.get(Office, office_id)
     if not office:
@@ -54,7 +55,7 @@ def update_office(office_id: int, payload: OfficeUpdate, db: Session = Depends(g
     return _with_headcount(office, db)
 
 
-@router.delete("/{office_id}", status_code=204)
+@router.delete("/{office_id}", status_code=204, dependencies=[Depends(require_roles("hr"))])
 def delete_office(office_id: int, db: Session = Depends(get_db)):
     office = db.get(Office, office_id)
     if not office:

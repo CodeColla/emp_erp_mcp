@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func, extract, case
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import AttendanceRecord, PayrollRecord, Employee, Department, Designation, Office
 from api.schemas.reports import (
@@ -81,7 +82,7 @@ def attendance_report(
     )
 
 
-@router.get("/payroll", response_model=PayrollReportResponse)
+@router.get("/payroll", response_model=PayrollReportResponse, dependencies=[Depends(require_roles("hr", "payroll_admin"))])
 def payroll_report(
     month: int,
     year: int,

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func, extract, or_, case
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import (
     Employee, SalaryStructure, PayrollRecord, AttendanceRecord,
@@ -184,7 +185,7 @@ def _stats(vals: List[float]) -> dict:
 
 # ─────────────────────────── salary analytics ───────────────────────────
 
-@router.get("/salary")
+@router.get("/salary", dependencies=[Depends(require_roles("hr", "payroll_admin"))])
 def salary_analytics(
     group_by: str = "none",   # none | department | office | level | designation
     department: Optional[str] = None,
@@ -235,7 +236,7 @@ def salary_analytics(
 
 # ─────────────────────────── top earners ───────────────────────────
 
-@router.get("/top-earners")
+@router.get("/top-earners", dependencies=[Depends(require_roles("hr", "payroll_admin"))])
 def top_earners(
     by: str = "ctc",          # ctc | net_pay
     year: Optional[int] = None,
@@ -323,7 +324,7 @@ def top_earners(
 
 # ─────────────────────────── individual compensation ───────────────────────────
 
-@router.get("/employee-compensation")
+@router.get("/employee-compensation", dependencies=[Depends(require_roles("hr", "payroll_admin"))])
 def employee_compensation(
     emp_code: Optional[str] = None,
     name: Optional[str] = None,
@@ -399,7 +400,7 @@ def employee_compensation(
 
 # ─────────────────────────── payroll trend ───────────────────────────
 
-@router.get("/payroll-trend")
+@router.get("/payroll-trend", dependencies=[Depends(require_roles("hr", "payroll_admin"))])
 def payroll_trend(months: int = 6, db: Session = Depends(get_db)):
     """Total gross/net/deductions per month for the last N months present in the data."""
     months = max(1, min(months, 24))

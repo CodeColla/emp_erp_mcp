@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import Designation
 from api.schemas.designation import DesignationCreate, DesignationUpdate, DesignationResponse
@@ -31,7 +32,7 @@ def get_designation(desig_id: int, db: Session = Depends(get_db)):
     return d
 
 
-@router.post("/", response_model=DesignationResponse, status_code=201)
+@router.post("/", response_model=DesignationResponse, status_code=201, dependencies=[Depends(require_roles("hr"))])
 def create_designation(payload: DesignationCreate, db: Session = Depends(get_db)):
     d = Designation(**payload.model_dump())
     db.add(d)
@@ -40,7 +41,7 @@ def create_designation(payload: DesignationCreate, db: Session = Depends(get_db)
     return d
 
 
-@router.put("/{desig_id}", response_model=DesignationResponse)
+@router.put("/{desig_id}", response_model=DesignationResponse, dependencies=[Depends(require_roles("hr"))])
 def update_designation(desig_id: int, payload: DesignationUpdate, db: Session = Depends(get_db)):
     d = db.get(Designation, desig_id)
     if not d:
@@ -52,7 +53,7 @@ def update_designation(desig_id: int, payload: DesignationUpdate, db: Session = 
     return d
 
 
-@router.delete("/{desig_id}", status_code=204)
+@router.delete("/{desig_id}", status_code=204, dependencies=[Depends(require_roles("hr"))])
 def delete_designation(desig_id: int, db: Session = Depends(get_db)):
     d = db.get(Designation, desig_id)
     if not d:

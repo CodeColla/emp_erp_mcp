@@ -282,8 +282,15 @@ def tool_labels() -> dict:
     return {s["name"]: s.get("label", f"Running {s['name']}…") for s in TOOL_SPECS}
 
 
-async def call_tool(name: str, args: dict) -> dict:
-    """Generic dispatcher: map args → query params and GET the backing endpoint."""
+async def call_tool(name: str, args: dict, auth_token: Optional[str] = None) -> dict:
+    """Generic dispatcher: map args → query params and GET the backing endpoint.
+
+    The API enforces auth/RBAC, so every call carries a bearer token:
+      - chat passes the requesting user's own JWT (tools inherit the caller's
+        permissions — a user can never see more via chat than via the API)
+      - the MCP server relies on ERP_API_TOKEN (a service JWT minted with
+        `python -m api.auth mint-service-token`)
+    """
     spec = _SPEC_BY_NAME.get(name)
     if not spec:
         return {"error": f"Unknown tool: {name}"}
@@ -295,13 +302,18 @@ async def call_tool(name: str, args: dict) -> dict:
             continue
         params[query_map.get(k, k)] = v
 
+    token = auth_token or os.environ.get("ERP_API_TOKEN", "")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+
     url = f"{API_BASE}{spec['path']}"
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(url, params=params)
+            r = await client.get(url, params=params, headers=headers)
             r.raise_for_status()
             return r.json()
     except httpx.HTTPStatusError as e:
+        if e.response.status_code in (401, 403):
+            return {"error": f"Not permitted: your role does not allow '{name}'"}
         return {"error": f"API {e.response.status_code} for {name}", "detail": e.response.text[:200]}
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}

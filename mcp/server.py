@@ -1,9 +1,17 @@
 """
 ERP Analytics MCP Server
-Run: python3 mcp/server.py   (SSE transport at http://0.0.0.0:5006/sse)
+Run: python3 mcp/server.py   (SSE transport, http://127.0.0.1:5006/sse by default)
 
 Tools are generated from the SHARED spec in ../ai_tools.py — the exact same
 definitions the chat backend uses. Adding a tool there exposes it here too.
+
+Security:
+  - Binds to 127.0.0.1 unless MCP_HOST is set. These tools expose salary and
+    PII analytics — never bind to 0.0.0.0 without also setting MCP_AUTH_TOKEN.
+  - If MCP_AUTH_TOKEN is set, every request must carry
+    "Authorization: Bearer <token>".
+  - Calls to the ERP API authenticate with ERP_API_TOKEN (a service JWT minted
+    via `python -m api.auth mint-service-token`), which ai_tools picks up.
 
 NOTE: ai_tools is loaded by file path (not via sys.path) on purpose. This local
 folder is named `mcp/`, so putting the repo root on sys.path would shadow the
@@ -65,6 +73,41 @@ for _spec_item in ai_tools.TOOL_SPECS:
     ))
 
 
+class _BearerGate:
+    """Minimal ASGI middleware: reject requests lacking the shared bearer token."""
+
+    def __init__(self, app, token: str):
+        self.app = app
+        self.expected = f"Bearer {token}".encode()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = dict(scope.get("headers") or [])
+            if headers.get(b"authorization") != self.expected:
+                await send({
+                    "type": "http.response.start", "status": 401,
+                    "headers": [(b"content-type", b"application/json")],
+                })
+                await send({"type": "http.response.body", "body": b'{"error": "unauthorized"}'})
+                return
+        await self.app(scope, receive, send)
+
+
 if __name__ == "__main__":
+    import uvicorn
+
+    host = os.environ.get("MCP_HOST", "127.0.0.1")
+    port = int(os.environ.get("MCP_PORT", "5006"))
+    auth_token = os.environ.get("MCP_AUTH_TOKEN", "")
+
+    if host not in ("127.0.0.1", "localhost") and not auth_token:
+        raise SystemExit(
+            "Refusing to bind MCP server to a non-loopback address without "
+            "MCP_AUTH_TOKEN set — these tools expose salary/PII analytics."
+        )
+
     print(f"Registered {len(ai_tools.TOOL_SPECS)} ERP analytics tools.")
-    mcp.run(transport="sse", host="0.0.0.0", port=5006)
+    app = mcp.http_app(transport="sse")
+    if auth_token:
+        app = _BearerGate(app, auth_token)
+    uvicorn.run(app, host=host, port=port)

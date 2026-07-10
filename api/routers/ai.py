@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.auth import Principal, get_current_user, oauth2_scheme
 from api.database import get_db
 from api.models import ChatThread, ChatMessage
 from api.schemas.chat import (
@@ -57,14 +58,26 @@ def sse(payload: dict) -> str:
 # Thread CRUD
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _owned_thread(thread_id: int, db: Session, principal: Principal) -> ChatThread:
+    """Threads are private to their owner (admin can access all)."""
+    thread = db.get(ChatThread, thread_id)
+    if not thread or (thread.user_id != principal.id and principal.role != "admin"):
+        raise HTTPException(status_code=404, detail="Thread not found")
+    return thread
+
+
 @router.get("/threads", response_model=List[ChatThreadSummary])
-def list_threads(db: Session = Depends(get_db)):
+def list_threads(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
     rows = (
         db.query(
             ChatThread,
             func.count(ChatMessage.id).label("message_count"),
         )
         .outerjoin(ChatMessage, ChatMessage.thread_id == ChatThread.id)
+        .filter(ChatThread.user_id == principal.id)
         .group_by(ChatThread.id)
         .order_by(ChatThread.updated_at.desc())
         .all()
@@ -78,8 +91,11 @@ def list_threads(db: Session = Depends(get_db)):
 
 
 @router.post("/threads", response_model=ChatThreadSummary, status_code=201)
-def create_thread(db: Session = Depends(get_db)):
-    thread = ChatThread(title="New Chat")
+def create_thread(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
+    thread = ChatThread(title="New Chat", user_id=principal.id)
     db.add(thread)
     db.commit()
     db.refresh(thread)
@@ -87,18 +103,22 @@ def create_thread(db: Session = Depends(get_db)):
 
 
 @router.get("/threads/{thread_id}", response_model=ChatThreadDetail)
-def get_thread(thread_id: int, db: Session = Depends(get_db)):
-    thread = db.get(ChatThread, thread_id)
-    if not thread:
-        raise HTTPException(status_code=404, detail="Thread not found")
-    return ChatThreadDetail.model_validate(thread)
+def get_thread(
+    thread_id: int,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
+    return ChatThreadDetail.model_validate(_owned_thread(thread_id, db, principal))
 
 
 @router.patch("/threads/{thread_id}", response_model=ChatThreadSummary)
-def rename_thread(thread_id: int, payload: ChatThreadRename, db: Session = Depends(get_db)):
-    thread = db.get(ChatThread, thread_id)
-    if not thread:
-        raise HTTPException(status_code=404, detail="Thread not found")
+def rename_thread(
+    thread_id: int,
+    payload: ChatThreadRename,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
+    thread = _owned_thread(thread_id, db, principal)
     thread.title = payload.title.strip()[:200] or "New Chat"
     db.commit()
     db.refresh(thread)
@@ -106,10 +126,12 @@ def rename_thread(thread_id: int, payload: ChatThreadRename, db: Session = Depen
 
 
 @router.delete("/threads/{thread_id}", status_code=204)
-def delete_thread(thread_id: int, db: Session = Depends(get_db)):
-    thread = db.get(ChatThread, thread_id)
-    if not thread:
-        raise HTTPException(status_code=404, detail="Thread not found")
+def delete_thread(
+    thread_id: int,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
+    thread = _owned_thread(thread_id, db, principal)
     db.delete(thread)
     db.commit()
 
@@ -127,7 +149,12 @@ def _title_from(message: str) -> str:
 
 
 @router.post("/chat")
-async def chat(payload: ChatSendRequest, db: Session = Depends(get_db)):
+async def chat(
+    payload: ChatSendRequest,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+    raw_token: str = Depends(oauth2_scheme),
+):
     if not llm.is_configured():
         async def err():
             yield sse({"content": "⚠️ GEMINI_API_KEY is not set. Add it to your .env file (get a free key at aistudio.google.com)."})
@@ -138,12 +165,12 @@ async def chat(payload: ChatSendRequest, db: Session = Depends(get_db)):
     if not user_text:
         raise HTTPException(status_code=400, detail="Empty message")
 
-    # Resolve / create thread
+    # Resolve / create thread (owner-scoped)
     thread: Optional[ChatThread] = None
     if payload.thread_id:
-        thread = db.get(ChatThread, payload.thread_id)
+        thread = _owned_thread(payload.thread_id, db, principal)
     if not thread:
-        thread = ChatThread(title=_title_from(user_text))
+        thread = ChatThread(title=_title_from(user_text), user_id=principal.id)
         db.add(thread)
         db.commit()
         db.refresh(thread)
@@ -222,7 +249,9 @@ async def chat(payload: ChatSendRequest, db: Session = Depends(get_db)):
                 args = fc.get("args", {}) or {}
                 tools_used.append(name)
                 yield sse({"status": TOOL_LABELS.get(name, f"Running {name}…")})
-                result = await execute_tool(name, args)
+                # Tools call the API with the requester's own JWT — RBAC is
+                # enforced there, so chat can never leak beyond the user's role.
+                result = await execute_tool(name, args, auth_token=raw_token)
                 contents.append(llm.function_response_content(name, result))
         else:
             if not final_text:

@@ -1,46 +1,60 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from api.auth import get_current_user
+from api.config import settings
 from api.database import Base, engine
-from api import models  # noqa: F401 — ensure all models are registered before create_all
+from api import models  # noqa: F401 — ensure all models are registered
 from api.routers import (
-    offices, departments, designations, employees,
-    teams, payroll, attendance, leaves, dashboard, reports, ai, analytics,
+    ai, analytics, attendance, auth, dashboard, departments, designations,
+    employees, leaves, offices, payroll, reports, statutory, teams,
 )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.database_url.startswith("sqlite"):
+        # Dev convenience only (non-destructive). Postgres schema is managed
+        # exclusively by Alembic migrations.
+        Base.metadata.create_all(engine)
+    if settings.jwt_secret == "dev-only-insecure-secret-change-me":
+        print(
+            "\n  WARNING: JWT_SECRET is the insecure dev default. "
+            "Set a real secret in .env before putting any real data here.\n"
+        )
+    yield
+
 
 app = FastAPI(
     title="TechCorp ERP API",
     description="Employee Management ERP backend",
     version="1.0.0",
+    lifespan=lifespan,
 )
-
-
-@app.on_event("startup")
-def on_startup():
-    # Non-destructive: creates only missing tables (e.g. chat_threads,
-    # chat_messages) and leaves seeded ERP tables untouched.
-    Base.metadata.create_all(engine)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3001"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(offices.router, prefix="/api")
-app.include_router(departments.router, prefix="/api")
-app.include_router(designations.router, prefix="/api")
-app.include_router(employees.router, prefix="/api")
-app.include_router(teams.router, prefix="/api")
-app.include_router(payroll.router, prefix="/api")
-app.include_router(attendance.router, prefix="/api")
-app.include_router(leaves.router, prefix="/api")
-app.include_router(dashboard.router, prefix="/api")
-app.include_router(reports.router, prefix="/api")
-app.include_router(analytics.router, prefix="/api")
-app.include_router(ai.router, prefix="/api")
+# Auth router stays open (login must be reachable); everything else is
+# default-deny: no valid token, no data. Role checks layer on top inside
+# each router.
+app.include_router(auth.router, prefix="/api")
+
+_PROTECTED = [
+    offices, departments, designations, employees, teams, payroll,
+    attendance, leaves, dashboard, reports, analytics, ai, statutory,
+]
+for module in _PROTECTED:
+    app.include_router(
+        module.router, prefix="/api", dependencies=[Depends(get_current_user)]
+    )
 
 
 @app.get("/")

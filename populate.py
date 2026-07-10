@@ -760,7 +760,10 @@ def main():
                     "name": cert_name,
                     "issuing_org": org,
                     "issue_date": issue,
-                    "expiry_date": date(issue.year + 3, issue.month, issue.day),
+                    # Feb 29 + 3 years doesn't exist — fall back to Feb 28
+                    "expiry_date": date(issue.year + 3, issue.month, min(issue.day, 28))
+                    if issue.month == 2 and issue.day == 29
+                    else date(issue.year + 3, issue.month, issue.day),
                     "is_verified": random.choice([True, False]),
                 })
         db.execute(Certification.__table__.insert(), cert_rows)
@@ -817,7 +820,7 @@ def main():
                 "asset_type": "Laptop",
                 "brand": brand,
                 "model": model,
-                "serial_number": f"SN{random.randint(10000000,99999999)}",
+                "serial_number": f"SN{10000000 + asset_counter - 1}{random.randint(10,99)}",
                 "purchase_date": emp.date_joined - timedelta(days=random.randint(0,30)),
                 "warranty_till": emp.date_joined + timedelta(days=1095),
                 "status": "Assigned",
@@ -838,7 +841,7 @@ def main():
                 "asset_type": "Access Card",
                 "brand": "HID",
                 "model": "Proximity Card",
-                "serial_number": f"AC{random.randint(100000,999999)}",
+                "serial_number": f"AC{100000 + asset_counter - 1}{random.randint(10,99)}",
                 "purchase_date": emp.date_joined,
                 "warranty_till": None,
                 "status": "Assigned",

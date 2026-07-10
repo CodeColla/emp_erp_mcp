@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 
+from api.auth import require_roles
 from api.database import get_db
 from api.models import Department, Employee, Team
 from api.schemas.department import DepartmentCreate, DepartmentUpdate, DepartmentResponse
@@ -40,7 +41,7 @@ def get_department(dept_id: int, db: Session = Depends(get_db)):
     return _enrich(dept, db)
 
 
-@router.post("/", response_model=DepartmentResponse, status_code=201)
+@router.post("/", response_model=DepartmentResponse, status_code=201, dependencies=[Depends(require_roles("hr"))])
 def create_department(payload: DepartmentCreate, db: Session = Depends(get_db)):
     dept = Department(**payload.model_dump())
     db.add(dept)
@@ -49,7 +50,7 @@ def create_department(payload: DepartmentCreate, db: Session = Depends(get_db)):
     return _enrich(dept, db)
 
 
-@router.put("/{dept_id}", response_model=DepartmentResponse)
+@router.put("/{dept_id}", response_model=DepartmentResponse, dependencies=[Depends(require_roles("hr"))])
 def update_department(dept_id: int, payload: DepartmentUpdate, db: Session = Depends(get_db)):
     dept = db.get(Department, dept_id)
     if not dept:
@@ -61,7 +62,7 @@ def update_department(dept_id: int, payload: DepartmentUpdate, db: Session = Dep
     return _enrich(dept, db)
 
 
-@router.delete("/{dept_id}", status_code=204)
+@router.delete("/{dept_id}", status_code=204, dependencies=[Depends(require_roles("hr"))])
 def delete_department(dept_id: int, db: Session = Depends(get_db)):
     dept = db.get(Department, dept_id)
     if not dept:

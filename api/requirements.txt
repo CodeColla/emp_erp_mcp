@@ -2,6 +2,18 @@ fastapi==0.115.6
 uvicorn[standard]==0.32.1
 sqlalchemy==2.0.36
 pydantic==2.10.3
+pydantic-settings>=2.6
 python-multipart==0.0.20
 httpx==0.28.1
 python-dotenv==1.0.1
+
+# Phase 0: auth, encryption, migrations, importer
+PyJWT>=2.9
+argon2-cffi>=23.1
+cryptography>=43.0
+alembic>=1.14
+psycopg[binary]>=3.2
+openpyxl>=3.1
+
+# Dev/test
+pytest>=8.0

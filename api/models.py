@@ -1,11 +1,16 @@
 from datetime import datetime, date
 from typing import Optional, List
 from sqlalchemy import (
-    Integer, String, Boolean, Date, DateTime, Numeric, Text,
+    Integer, String, Boolean, Date, DateTime, Numeric, Text, JSON,
     ForeignKey, UniqueConstraint, Index, func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from api.database import Base
+from api.crypto import EncryptedString
+
+# JSON that upgrades to JSONB on Postgres (queryable/indexable), plain JSON on SQLite.
+PortableJSON = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Office(Base):
@@ -446,6 +451,118 @@ class Document(Base):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Auth, audit & statutory PII (Phase 0 — production hardening)
+# ─────────────────────────────────────────────────────────────────────────────
+
+ROLES = ("admin", "hr", "payroll_admin", "employee")
+
+
+class User(Base):
+    """Login identity. Separate from Employee so service accounts and HR staff
+    without an employee record are possible, and so auth can later swap to
+    OIDC without touching the org model. Manager rights are derived from
+    Employee.manager_id, not stored as a role."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    password_hash: Mapped[str] = mapped_column(String(300), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="employee")
+    employee_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("employees.id"), nullable=True, unique=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_login: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=func.now(), onupdate=func.now()
+    )
+
+    employee: Mapped[Optional["Employee"]] = relationship("Employee")
+
+
+class AuditLog(Base):
+    """Immutable trail of every mutation and every sensitive read (compensation,
+    statutory PII). Reads matter for DPDP — 'who looked at whose salary' must be
+    answerable."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    actor_email: Mapped[Optional[str]] = mapped_column(String(200))  # denormalized: survives user deletion
+    action: Mapped[str] = mapped_column(String(50), nullable=False)  # create|update|delete|read_sensitive|login|login_failed
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[Optional[str]] = mapped_column(String(50))
+    before: Mapped[Optional[dict]] = mapped_column(PortableJSON)
+    after: Mapped[Optional[dict]] = mapped_column(PortableJSON)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(45))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    __table_args__ = (
+        Index("ix_audit_entity", "entity_type", "entity_id"),
+        Index("ix_audit_actor", "actor_user_id"),
+        Index("ix_audit_created", "created_at"),
+    )
+
+
+class EmployeeStatutoryProfile(Base):
+    """Indian statutory identifiers — every number is AES-256-GCM encrypted at
+    the column level; *_last4 exist for display, *_index for exact-match lookup
+    (HMAC blind index). IFSC stays plaintext (public branch identifier)."""
+
+    __tablename__ = "employee_statutory_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("employees.id"), nullable=False, unique=True
+    )
+
+    aadhaar_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+    aadhaar_last4: Mapped[Optional[str]] = mapped_column(String(4))
+    aadhaar_index: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
+
+    pan_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+    pan_last4: Mapped[Optional[str]] = mapped_column(String(4))
+    pan_index: Mapped[Optional[str]] = mapped_column(String(64), unique=True)
+
+    uan_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+    pf_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+    esi_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+
+    bank_account_number: Mapped[Optional[str]] = mapped_column(EncryptedString())
+    bank_account_last4: Mapped[Optional[str]] = mapped_column(String(4))
+    bank_ifsc: Mapped[Optional[str]] = mapped_column(String(11))
+    name_as_per_bank: Mapped[Optional[str]] = mapped_column(String(200))
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=func.now(), onupdate=func.now()
+    )
+
+    employee: Mapped["Employee"] = relationship("Employee")
+
+
+class ConsentRecord(Base):
+    """DPDP consent trail: what processing purpose each employee agreed to, when,
+    and whether it was withdrawn."""
+
+    __tablename__ = "consent_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(100), nullable=False)  # e.g. payroll_processing, document_storage
+    given_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    withdrawn_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+
+    employee: Mapped["Employee"] = relationship("Employee")
+
+    __table_args__ = (Index("ix_consent_emp", "employee_id"),)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # AI Chat persistence (ChatGPT/Claude-style threads + messages)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -453,6 +570,10 @@ class ChatThread(Base):
     __tablename__ = "chat_threads"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Nullable only for pre-auth legacy rows; every new thread gets an owner.
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="New Chat")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

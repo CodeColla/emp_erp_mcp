@@ -1,15 +1,22 @@
 import calendar
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from api.audit import log_action
+from api.auth import Principal, get_current_user, require_roles
 from api.database import get_db
 from api.models import PayrollRecord, Employee, SalaryStructure
 from api.schemas.payroll import PayrollResponse, PayrollGenerateRequest
 from api.schemas.common import PaginatedResponse
 
-router = APIRouter(prefix="/payroll", tags=["payroll"])
+# Every payroll endpoint is compensation data — payroll roles only.
+router = APIRouter(
+    prefix="/payroll",
+    tags=["payroll"],
+    dependencies=[Depends(require_roles("hr", "payroll_admin"))],
+)
 
 
 @router.get("/", response_model=PaginatedResponse[PayrollResponse])
@@ -53,7 +60,12 @@ def get_payroll_record(record_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/generate", status_code=201)
-def generate_payroll(payload: PayrollGenerateRequest, db: Session = Depends(get_db)):
+def generate_payroll(
+    payload: PayrollGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
     existing = db.query(PayrollRecord).filter(
         PayrollRecord.payroll_month == payload.month,
         PayrollRecord.payroll_year == payload.year,
@@ -101,17 +113,33 @@ def generate_payroll(payload: PayrollGenerateRequest, db: Session = Depends(get_
             "payment_status": "Pending",
         })
     db.execute(PayrollRecord.__table__.insert(), rows)
+    log_action(
+        db, principal, "create", "payroll_run",
+        f"{payload.year}-{payload.month:02d}",
+        after={"generated": len(rows), "department_id": payload.department_id},
+        request=request,
+    )
     db.commit()
     return {"generated": len(rows), "month": payload.month, "year": payload.year}
 
 
 @router.patch("/{record_id}/mark-paid", response_model=PayrollResponse)
-def mark_paid(record_id: int, db: Session = Depends(get_db)):
+def mark_paid(
+    record_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
     r = db.get(PayrollRecord, record_id)
     if not r:
         raise HTTPException(status_code=404, detail="Record not found")
     r.payment_status = "Paid"
     r.payment_date = date.today()
+    log_action(
+        db, principal, "update", "payroll_record", record_id,
+        before={"payment_status": "Pending"}, after={"payment_status": "Paid"},
+        request=request,
+    )
     db.commit()
     db.refresh(r)
     return PayrollResponse.model_validate(r)
