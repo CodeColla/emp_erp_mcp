@@ -563,14 +563,20 @@ class OnboardingTask(Base):
 # Auth, audit & statutory PII (Phase 0 — production hardening)
 # ─────────────────────────────────────────────────────────────────────────────
 
-ROLES = ("admin", "hr", "payroll_admin", "employee")
+# admin = system superuser (passes every check). hr / payroll_admin / facilities
+# are operational teams, each mapping to a UI workspace. employee = self-service.
+ROLES = ("admin", "hr", "payroll_admin", "facilities", "employee")
 
 
 class User(Base):
     """Login identity. Separate from Employee so service accounts and HR staff
     without an employee record are possible, and so auth can later swap to
     OIDC without touching the org model. Manager rights are derived from
-    Employee.manager_id, not stored as a role."""
+    Employee.manager_id, not stored as a role.
+
+    A user may hold several roles (e.g. HR + Facilities) — `roles` is the source
+    of truth; `role` is kept as the primary/display role for backward-compat and
+    is mirrored to roles[0]."""
 
     __tablename__ = "users"
 
@@ -578,6 +584,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(String(300), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="employee")
+    roles: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=list)
     employee_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("employees.id"), nullable=True, unique=True
     )
@@ -589,6 +596,12 @@ class User(Base):
     )
 
     employee: Mapped[Optional["Employee"]] = relationship("Employee")
+
+    @property
+    def role_list(self) -> list:
+        """Effective roles — falls back to the single `role` for rows created
+        before multi-role (or via the single-role path)."""
+        return list(self.roles) if self.roles else [self.role]
 
 
 class AuditLog(Base):

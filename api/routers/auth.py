@@ -21,6 +21,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     email: str
     role: str
+    roles: List[str]
     employee_id: Optional[int] = None
 
 
@@ -28,6 +29,7 @@ class MeResponse(BaseModel):
     id: Optional[int]
     email: str
     role: str
+    roles: List[str]
     employee_id: Optional[int]
     is_service: bool
 
@@ -62,14 +64,19 @@ def login(
         raise HTTPException(status_code=403, detail="Account is disabled")
 
     user.last_login = datetime.now(timezone.utc)
-    principal = Principal(id=user.id, email=user.email, role=user.role, employee_id=user.employee_id)
+    roles = user.role_list
+    principal = Principal(
+        id=user.id, email=user.email, role=roles[0],
+        employee_id=user.employee_id, roles=roles,
+    )
     log_action(db, principal, "login", "user", user.id, request=request)
     db.commit()
 
     return TokenResponse(
         access_token=create_access_token(user),
         email=user.email,
-        role=user.role,
+        role=roles[0],
+        roles=roles,
         employee_id=user.employee_id,
     )
 
@@ -80,6 +87,7 @@ def me(principal: Principal = Depends(get_current_user)):
         id=principal.id,
         email=principal.email,
         role=principal.role,
+        roles=principal.roles,
         employee_id=principal.employee_id,
         is_service=principal.is_service,
     )

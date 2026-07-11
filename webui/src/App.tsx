@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { AuthProvider, useAuth } from "./lib/auth";
+import { ThemeProvider } from "./lib/theme";
+import { availableWorkspaces } from "./lib/workspaces";
 import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
 import AppLayout from "./components/layout/AppLayout";
@@ -20,63 +22,81 @@ import AuditLogPage from "./pages/Audit/AuditLogPage";
 import MyProfilePage from "./pages/Me/MyProfilePage";
 import MyDocumentsPage from "./pages/Me/MyDocumentsPage";
 import MyOnboardingPage from "./pages/Me/MyOnboardingPage";
+import ComingSoon from "./pages/ComingSoon";
 
-/** Employees land in their self-service portal; staff get the dashboard. */
+/** Send each user to the home of their first available workspace. */
 function Home() {
   const { user } = useAuth();
-  if (user?.role === "employee") return <Navigate to="/me" replace />;
-  return <Dashboard />;
+  const home = availableWorkspaces(user)[0]?.home ?? "/me";
+  return <Navigate to={home} replace />;
 }
-
-const STAFF = ["hr", "admin", "payroll_admin"] as const;
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route element={<RequireAuth />}>
-              <Route element={<AppLayout />}>
-                <Route path="/" element={<Home />} />
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route element={<RequireAuth />}>
+                <Route element={<AppLayout />}>
+                  <Route path="/" element={<Home />} />
 
-                {/* Self-service (any authenticated user with an employee link) */}
-                <Route path="/me" element={<MyProfilePage />} />
-                <Route path="/me/documents" element={<MyDocumentsPage />} />
-                <Route path="/me/onboarding" element={<MyOnboardingPage />} />
+                  {/* ── HR workspace ── */}
+                  <Route element={<RequireRole roles={["hr"]} />}>
+                    <Route path="/hr/dashboard" element={<Dashboard />} />
+                    <Route path="/hr/employees" element={<EmployeesPage />} />
+                    <Route path="/hr/employees/:id" element={<EmployeeProfilePage />} />
+                    <Route path="/hr/documents" element={<DocumentsQueuePage />} />
+                    <Route path="/hr/onboarding" element={<OnboardingPage />} />
+                    <Route path="/hr/leave" element={<ComingSoon title="Leave" note="Applications, approvals, balances and a per-state holiday calendar — Phase 2." />} />
+                    <Route path="/hr/attendance" element={<AttendanceReportPage />} />
+                    <Route path="/hr/organization" element={<DepartmentsPage />} />
+                    <Route path="/hr/organization/:id" element={<DepartmentDetailPage />} />
+                    <Route path="/hr/reports" element={<ComingSoon title="Reports & Analytics" />} />
+                    <Route path="/hr/assistant" element={<ChatPage />} />
+                  </Route>
 
-                {/* Staff-only */}
-                <Route element={<RequireRole roles={[...STAFF]} />}>
-                  <Route path="/employees" element={<EmployeesPage />} />
-                  <Route path="/employees/:id" element={<EmployeeProfilePage />} />
-                  <Route path="/departments" element={<DepartmentsPage />} />
-                  <Route path="/departments/:id" element={<DepartmentDetailPage />} />
-                  <Route path="/reports/attendance" element={<AttendanceReportPage />} />
-                  <Route path="/chat" element={<ChatPage />} />
-                </Route>
+                  {/* ── Facilities workspace (greenfield) ── */}
+                  <Route element={<RequireRole roles={["facilities"]} />}>
+                    <Route path="/fac/dashboard" element={<ComingSoon title="Facilities Dashboard" />} />
+                    <Route path="/fac/maintenance" element={<ComingSoon title="Maintenance" note="Ticket kanban across offices — greenfield module." />} />
+                    <Route path="/fac/assets" element={<ComingSoon title="Assets & Inventory" note="Asset register + assign/return; backend model exists, API is next." />} />
+                    <Route path="/fac/vendors" element={<ComingSoon title="Vendors & AMCs" />} />
+                    <Route path="/fac/premises" element={<ComingSoon title="Premises & Seating" />} />
+                    <Route path="/fac/reports" element={<ComingSoon title="Facilities Reports" />} />
+                  </Route>
 
-                {/* HR/admin-only */}
-                <Route element={<RequireRole roles={["hr", "admin"]} />}>
-                  <Route path="/documents" element={<DocumentsQueuePage />} />
-                  <Route path="/onboarding" element={<OnboardingPage />} />
-                </Route>
+                  {/* ── Payroll workspace ── */}
+                  <Route element={<RequireRole roles={["payroll_admin"]} />}>
+                    <Route path="/pay/dashboard" element={<ComingSoon title="Payroll Dashboard" />} />
+                    <Route path="/pay/runs" element={<ComingSoon title="Payroll Runs" note="Draft → Review → Finalize → Paid — Phase 3." />} />
+                    <Route path="/pay/salary" element={<ComingSoon title="Salary Structures" />} />
+                    <Route path="/pay/statutory" element={<ComingSoon title="Statutory" note="PF/ESI/PT/TDS registers and masked identifiers." />} />
+                    <Route path="/pay/payslips" element={<ComingSoon title="Payslips" />} />
+                    <Route path="/pay/reports" element={<PayrollReportPage />} />
+                  </Route>
 
-                {/* Payroll-data roles */}
-                <Route element={<RequireRole roles={["hr", "admin", "payroll_admin"]} />}>
-                  <Route path="/reports/payroll" element={<PayrollReportPage />} />
-                </Route>
+                  {/* ── Employee self-service portal ── */}
+                  <Route path="/me" element={<MyProfilePage />} />
+                  <Route path="/me/documents" element={<MyDocumentsPage />} />
+                  <Route path="/me/onboarding" element={<MyOnboardingPage />} />
 
-                {/* Admin-only */}
-                <Route element={<RequireRole roles={["admin"]} />}>
-                  <Route path="/audit" element={<AuditLogPage />} />
+                  {/* ── Administration (admin) ── */}
+                  <Route element={<RequireRole roles={["admin"]} />}>
+                    <Route path="/admin/users" element={<ComingSoon title="Users & Roles" />} />
+                    <Route path="/admin/settings" element={<ComingSoon title="Settings" />} />
+                    <Route path="/admin/company" element={<ComingSoon title="Company profile" />} />
+                    <Route path="/admin/audit" element={<AuditLogPage />} />
+                  </Route>
                 </Route>
               </Route>
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

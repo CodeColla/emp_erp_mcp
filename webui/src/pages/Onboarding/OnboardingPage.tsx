@@ -197,7 +197,7 @@ export default function OnboardingPage() {
                 return (
                   <Link
                     key={cl.checklist_id}
-                    to={`/employees/${cl.employee_id}?tab=onboarding`}
+                    to={`/hr/employees/${cl.employee_id}?tab=onboarding`}
                     className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 hover:shadow-md transition-shadow block"
                   >
                     <div className="flex items-center justify-between">

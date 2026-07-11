@@ -31,7 +31,7 @@ export default function DepartmentsPage() {
                     <span className="text-xs bg-blue-50 text-blue-600 font-mono px-2 py-0.5 rounded mt-1 inline-block">{dept.code}</span>
                   </div>
                   <div className="flex gap-1">
-                    <Link to={`/departments/${dept.id}`} className="p-1.5 rounded hover:bg-blue-50 text-blue-600"><Eye size={14} /></Link>
+                    <Link to={`/hr/organization/${dept.id}`} className="p-1.5 rounded hover:bg-blue-50 text-blue-600"><Eye size={14} /></Link>
                     <button className="p-1.5 rounded hover:bg-yellow-50 text-yellow-600"><Pencil size={14} /></button>
                     <button onClick={() => { if (confirm(`Delete ${dept.name}?`)) deleteMut.mutate(dept.id); }} className="p-1.5 rounded hover:bg-red-50 text-red-500"><Trash2 size={14} /></button>
                   </div>
@@ -47,7 +47,7 @@ export default function DepartmentsPage() {
                     <p className="text-xs text-slate-400">Head: <span className="text-slate-600">{dept.head.first_name} {dept.head.last_name}</span></p>
                   )}
                 </div>
-                <Link to={`/departments/${dept.id}`} className="mt-3 block text-center text-xs text-blue-600 hover:text-blue-700 font-medium">
+                <Link to={`/hr/organization/${dept.id}`} className="mt-3 block text-center text-xs text-blue-600 hover:text-blue-700 font-medium">
                   View employees →
                 </Link>
               </div>

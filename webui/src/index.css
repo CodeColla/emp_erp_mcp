@@ -1,20 +1,75 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* ── Sutra design tokens (from the design handoff) ──────────────────────────
+   Colors are CSS variables that flip by theme, so components that use the
+   Tailwind token classes (bg-surface, text-ink, border-line…) theme correctly
+   in both light and dark with no dark: variants. */
+:root,
+:root[data-theme="light"] {
+  --primary: #3b52e0;
+  --primary-hover: #2f43c4;
+  --primary-tint: #eef0fd;
+  --ink: #12151b;
+  --muted: #4a5160;
+  --faint: #818897;
+  --page: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #fafbfc;
+  --line: #e6e8ee;
+  --line-2: #eef0f3;
+  --success-fg: #12805c; --success-bg: #e7f4ee;
+  --warning-fg: #a86611; --warning-bg: #f9efdd;
+  --danger-fg: #c0362c;  --danger-bg: #fbeae8;
+  --info-fg: #2568c9;    --info-bg: #e9f1fc;
+  --accent-fg: #6b4bd6;  --accent-bg: #f2eefc;
+  color-scheme: light;
 }
+
+:root[data-theme="dark"] {
+  --primary: #6b78e8;
+  --primary-hover: #808cf0;
+  --primary-tint: #1e2440;
+  --ink: #e8ebf1;
+  --muted: #9aa2b1;
+  --faint: #6b7382;
+  --page: #0f1218;
+  --surface: #171b23;
+  --surface-2: #1f242e;
+  --line: #2a303c;
+  --line-2: #232833;
+  --success-fg: #34b98a; --success-bg: #14342a;
+  --warning-fg: #d99a3a; --warning-bg: #3a2e17;
+  --danger-fg: #e06a5f;  --danger-bg: #3a1f1c;
+  --info-fg: #5b9bf0;    --info-bg: #16283f;
+  --accent-fg: #9b82f0;  --accent-bg: #241c3d;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
-  background: #f8fafc;
-  color: #1e293b;
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  background: var(--page);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  font-size: 13px;
 }
 
-#root {
-  min-height: 100vh;
+#root { min-height: 100vh; }
+
+/* Mono for money, IDs, dates, counts — always tabular. */
+.tnum {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
+
+/* Custom slim scrollbar for scroll containers (design's .su-sc). */
+.su-sc { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.su-sc::-webkit-scrollbar { height: 8px; width: 8px; }
+.su-sc::-webkit-scrollbar-thumb { background: var(--line); border-radius: 100px; }
+
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

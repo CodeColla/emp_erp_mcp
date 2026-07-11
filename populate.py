@@ -1049,14 +1049,18 @@ def main():
         # ------------------------------------------------------------------ #
         print("Creating dev users...")
         demo_emp = next((e for e in employees if e.emp_code == "EMP0042"), employees[0])
-        for email, role, emp_id, pw in [
-            ("admin@test.local", "admin", None, "adminpass123"),
-            ("hr@test.local", "hr", None, "hrpass12345"),
-            ("emp@test.local", "employee", demo_emp.id, "emppass12345"),
+        # hr@ holds two roles to exercise the multi-workspace switcher; pay@ is a
+        # dedicated payroll user; emp@ is self-service only.
+        for email, roles, emp_id, pw in [
+            ("admin@test.local", ["admin"], None, "adminpass123"),
+            ("hr@test.local", ["hr", "facilities"], None, "hrpass12345"),
+            ("pay@test.local", ["payroll_admin"], None, "paypass12345"),
+            ("emp@test.local", ["employee"], demo_emp.id, "emppass12345"),
         ]:
-            db.add(User(email=email, password_hash=hash_password(pw), role=role, employee_id=emp_id))
+            db.add(User(email=email, password_hash=hash_password(pw),
+                        role=roles[0], roles=roles, employee_id=emp_id))
         db.flush()
-        print(f"  3 dev users (emp@test.local → {demo_emp.emp_code})")
+        print(f"  4 dev users (emp@test.local → {demo_emp.emp_code})")
 
         # ------------------------------------------------------------------ #
         # Commit everything

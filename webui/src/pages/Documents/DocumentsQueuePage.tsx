@@ -55,7 +55,7 @@ export default function DocumentsQueuePage() {
                   {queue.map((d) => (
                     <tr key={d.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
-                        <Link to={`/employees/${d.employee_id}`} className="font-medium text-blue-600 hover:underline">
+                        <Link to={`/hr/employees/${d.employee_id}`} className="font-medium text-blue-600 hover:underline">
                           {d.employee_name}
                         </Link>
                         <span className="text-xs text-slate-400 ml-2">{d.emp_code}</span>

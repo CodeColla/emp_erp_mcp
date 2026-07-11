@@ -33,7 +33,7 @@ export default function EmployeesPage() {
         title="Employees"
         subtitle={`${data?.total ?? 0} total employees`}
         action={
-          <Link to="/employees/new" className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
+          <Link to="/hr/employees/new" className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
             <Plus size={16} /> Add Employee
           </Link>
         }
@@ -96,7 +96,7 @@ export default function EmployeesPage() {
                 <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3 text-slate-400 text-xs">{emp.emp_code}</td>
                   <td className="px-4 py-3">
-                    <Link to={`/employees/${emp.id}`} className="flex items-center gap-3 group">
+                    <Link to={`/hr/employees/${emp.id}`} className="flex items-center gap-3 group">
                       <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
                         {initials(emp.first_name, emp.last_name)}
                       </div>
@@ -118,7 +118,7 @@ export default function EmployeesPage() {
                   <td className="px-4 py-3"><StatusBadge status={emp.employment_status} /></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-center gap-2">
-                      <Link to={`/employees/${emp.id}`} className="p-1.5 rounded hover:bg-blue-50 text-blue-600">
+                      <Link to={`/hr/employees/${emp.id}`} className="p-1.5 rounded hover:bg-blue-50 text-blue-600">
                         <Eye size={15} />
                       </Link>
                       <button className="p-1.5 rounded hover:bg-yellow-50 text-yellow-600">

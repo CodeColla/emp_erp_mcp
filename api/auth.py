@@ -16,9 +16,9 @@ CLI (run from repo root with the api venv):
   python -m api.auth mint-service-token --name mcp --role hr --days 365
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import List, Optional
 
 import jwt
 from argon2 import PasswordHasher
@@ -55,10 +55,12 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(user: User) -> str:
     now = datetime.now(timezone.utc)
+    roles = user.role_list
     payload = {
         "sub": str(user.id),
         "email": user.email,
-        "role": user.role,
+        "role": roles[0],  # primary, for back-compat
+        "roles": roles,
         "employee_id": user.employee_id,
         "type": "access",
         "iat": now,
@@ -73,6 +75,7 @@ def create_service_token(name: str, role: str, days: int) -> str:
         "sub": f"service:{name}",
         "email": f"{name}@service.local",
         "role": role,
+        "roles": [role],
         "employee_id": None,
         "type": "service",
         "iat": now,
@@ -95,12 +98,17 @@ class Principal:
 
     id: Optional[int]  # users.id; None for service tokens
     email: str
-    role: str
+    role: str  # primary role (roles[0]) — kept for display/back-compat
     employee_id: Optional[int]
     is_service: bool = False
+    roles: List[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        if not self.roles:
+            self.roles = [self.role]
 
     def has_role(self, *roles: str) -> bool:
-        return self.role == "admin" or self.role in roles
+        return "admin" in self.roles or any(r in self.roles for r in roles)
 
 
 def _unauthorized(detail: str = "Not authenticated") -> HTTPException:
@@ -126,12 +134,14 @@ def get_current_user(
 
     sub = str(claims.get("sub", ""))
     if sub.startswith("service:"):
+        roles = claims.get("roles") or [claims.get("role", "employee")]
         return Principal(
             id=None,
             email=claims.get("email", sub),
-            role=claims.get("role", "employee"),
+            role=roles[0],
             employee_id=None,
             is_service=True,
+            roles=roles,
         )
 
     # Human tokens are re-checked against the DB so deactivation/role changes
@@ -139,7 +149,11 @@ def get_current_user(
     user = db.get(User, int(sub)) if sub.isdigit() else None
     if not user or not user.is_active:
         raise _unauthorized("Account is disabled or missing")
-    return Principal(id=user.id, email=user.email, role=user.role, employee_id=user.employee_id)
+    roles = user.role_list
+    return Principal(
+        id=user.id, email=user.email, role=roles[0],
+        employee_id=user.employee_id, roles=roles,
+    )
 
 
 def require_roles(*roles: str):
@@ -178,7 +192,8 @@ def _cli() -> None:
     p_user = sub.add_parser("create-user", help="Create a login account")
     p_user.add_argument("--email", required=True)
     p_user.add_argument("--password", help="Omit to be prompted securely")
-    p_user.add_argument("--role", choices=ROLES, default="employee")
+    p_user.add_argument("--role", choices=ROLES, help="Single role (shorthand for --roles X)")
+    p_user.add_argument("--roles", help="Comma-separated roles, e.g. hr,facilities")
     p_user.add_argument("--emp-code", help="Link to an employee by emp_code (e.g. EMP0042)")
 
     p_svc = sub.add_parser("mint-service-token", help="Long-lived JWT for services (MCP)")
@@ -189,6 +204,11 @@ def _cli() -> None:
     args = parser.parse_args()
 
     if args.cmd == "create-user":
+        roles = ([r.strip() for r in args.roles.split(",") if r.strip()]
+                 if args.roles else [args.role or "employee"])
+        bad = [r for r in roles if r not in ROLES]
+        if bad:
+            raise SystemExit(f"Unknown role(s) {bad}; valid: {list(ROLES)}")
         password = args.password or getpass.getpass("Password: ")
         if len(password) < 8:
             raise SystemExit("Password must be at least 8 characters")
@@ -205,12 +225,13 @@ def _cli() -> None:
             user = User(
                 email=args.email,
                 password_hash=hash_password(password),
-                role=args.role,
+                role=roles[0],
+                roles=roles,
                 employee_id=employee_id,
             )
             db.add(user)
             db.commit()
-            print(f"Created user {args.email} (role={args.role}, employee_id={employee_id})")
+            print(f"Created user {args.email} (roles={roles}, employee_id={employee_id})")
         finally:
             db.close()
 

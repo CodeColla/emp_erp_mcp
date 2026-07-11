@@ -35,7 +35,7 @@ export default function EmployeeProfilePage() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <Link to="/employees" className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700">
+      <Link to="/hr/employees" className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700">
         <ArrowLeft size={16} /> Back to Employees
       </Link>
 

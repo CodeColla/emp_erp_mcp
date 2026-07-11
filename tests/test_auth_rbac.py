@@ -2,6 +2,24 @@
 must provably be unable to read anyone's compensation or PII."""
 
 
+def test_multi_role_user_passes_all_held_roles(client, seed, db):
+    """A user holding several roles satisfies checks for each; /me returns them."""
+    from api.auth import hash_password
+    from api.models import User
+
+    u = User(email="multi@t.in", password_hash=hash_password("pw12345678"),
+             role="hr", roles=["hr", "facilities"])
+    db.add(u)
+    db.commit()
+    token = client.post("/api/auth/login", data={"username": "multi@t.in", "password": "pw12345678"}).json()
+    assert set(token["roles"]) == {"hr", "facilities"}
+    hdr = {"Authorization": f"Bearer {token['access_token']}"}
+    me = client.get("/api/auth/me", headers=hdr).json()
+    assert set(me["roles"]) == {"hr", "facilities"}
+    # holds hr → can reach an hr-gated surface
+    assert client.get("/api/documents/queue", headers=hdr).status_code == 200
+
+
 def test_unauthenticated_is_denied_everywhere(client):
     for path in [
         "/api/employees/", "/api/payroll/", "/api/analytics/salary",

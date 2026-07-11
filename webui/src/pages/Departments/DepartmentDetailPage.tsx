@@ -17,7 +17,7 @@ export default function DepartmentDetailPage() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <Link to="/departments" className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700">
+      <Link to="/hr/organization" className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700">
         <ArrowLeft size={16} /> Back to Departments
       </Link>
 
@@ -56,7 +56,7 @@ export default function DepartmentDetailPage() {
             {emps?.data.map(emp => (
               <tr key={emp.id} className="hover:bg-slate-50">
                 <td className="px-4 py-3">
-                  <Link to={`/employees/${emp.id}`} className="flex items-center gap-3 group">
+                  <Link to={`/hr/employees/${emp.id}`} className="flex items-center gap-3 group">
                     <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
                       {initials(emp.first_name, emp.last_name)}
                     </div>

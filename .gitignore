@@ -27,3 +27,6 @@ webui/dist/
 
 # Local agent / editor settings
 .claude/
+
+# WSL alternate-data-stream cruft
+*:Zone.Identifier
