@@ -25,10 +25,11 @@ from sqlalchemy import text
 from api.database import engine, SessionLocal
 from api.models import (
     Base, Office, Department, Designation, Employee, Team, TeamMember,
-    SalaryStructure, PayrollRecord, AttendanceRecord, LeaveType, LeaveBalance,
+    SalaryStructure, PayrollRecord, PayrollRun, AttendanceRecord, LeaveType, LeaveBalance,
     LeaveApplication, Skill, EmployeeSkill, Certification, Project,
     ProjectAssignment, Asset, AssetAssignment, Document,
     EmployeeStatutoryProfile, OnboardingTemplate, OnboardingTemplateItem, User,
+    Vendor, MaintenanceTicket,
 )
 from api.auth import hash_password
 from api.crypto import blind_index
@@ -633,6 +634,37 @@ def main():
         db.flush()
         print(f"  {len(payroll_records)} payroll records")
 
+        # Wrap the 3 most recent months into PayrollRun headers so the payroll
+        # workspace shows a realistic run history (one Paid, one Finalized, one Draft).
+        print("Creating payroll runs...")
+        recent = payroll_months[:3]  # newest first
+        run_statuses = ["Draft", "Finalized", "Paid"]
+        for (yr, mo), status in zip(recent, run_statuses):
+            recs = (
+                db.query(PayrollRecord)
+                .filter(PayrollRecord.payroll_year == yr, PayrollRecord.payroll_month == mo)
+                .all()
+            )
+            if not recs:
+                continue
+            run = PayrollRun(
+                payroll_month=mo, payroll_year=yr, status=status,
+                employee_count=len(recs),
+                total_gross=sum(float(r.gross_earnings) for r in recs),
+                total_deductions=sum(float(r.total_deductions) for r in recs),
+                total_net=sum(float(r.net_pay) for r in recs),
+                finalized_at=datetime.now() if status in ("Finalized", "Paid") else None,
+                paid_at=datetime.now() if status == "Paid" else None,
+            )
+            db.add(run)
+            db.flush()
+            for r in recs:
+                r.run_id = run.id
+                if status == "Paid":
+                    r.payment_status = "Paid"
+        db.flush()
+        print(f"  {len(recent)} payroll runs")
+
         # ------------------------------------------------------------------ #
         # 11. Attendance (last 6 months)
         # ------------------------------------------------------------------ #
@@ -1009,6 +1041,63 @@ def main():
         except Exception as e:
             print(f"  WARNING: MinIO unreachable ({type(e).__name__}: {e}) — skipped file-backed documents.")
             print("  Start it with: docker compose up -d minio && rerun populate.py")
+
+        # ------------------------------------------------------------------ #
+        # 19b. Facilities: vendors (with AMCs) + maintenance tickets
+        # ------------------------------------------------------------------ #
+        print("Creating facilities data...")
+        office_objs = db.query(Office).all()
+        VENDORS = [
+            ("CoolAir HVAC Services", "HVAC", "Ramesh Iyer"),
+            ("SparkClean Facilities", "Housekeeping", "Priya Nair"),
+            ("SecureGuard Solutions", "Security", "Vikram Singh"),
+            ("ByteCare IT Support", "IT", "Anjali Rao"),
+            ("FreshBrew Pantry Co", "Pantry", "Suresh Menon"),
+            ("BrightLite Electricals", "Electrical", "Deepak Joshi"),
+        ]
+        vendor_objs = []
+        for i, (name, cat, contact) in enumerate(VENDORS):
+            # spread AMC end dates: a couple expiring within 30 days for alerts
+            amc_end = date.today() + timedelta(days=[18, 27, 120, 210, 300, 45][i])
+            v = Vendor(
+                name=name, category=cat, contact_person=contact,
+                phone=f"98{random.randint(10000000, 99999999)}",
+                email=f"contact@{name.split()[0].lower()}.in",
+                amc_start=amc_end - timedelta(days=365),
+                amc_end=amc_end, amc_value=random.choice([120000, 240000, 360000, 480000]),
+            )
+            db.add(v)
+            vendor_objs.append(v)
+        db.flush()
+
+        TICKETS = [
+            ("AC not cooling in Bay 3", "HVAC", "High"),
+            ("Flickering lights, 2nd floor", "Electrical", "Medium"),
+            ("Leaking tap in pantry", "Plumbing", "Low"),
+            ("Broken chair, workstation 42", "Furniture", "Low"),
+            ("Projector not working, Meeting Room A", "IT", "High"),
+            ("Water cooler needs servicing", "HVAC", "Medium"),
+            ("Main door access card reader faulty", "Security", "Urgent"),
+            ("Restroom exhaust fan noisy", "Electrical", "Low"),
+            ("Network switch overheating in server room", "IT", "Urgent"),
+            ("Repaint reception wall", "Furniture", "Low"),
+            ("Pantry microwave sparking", "Electrical", "High"),
+            ("Parking gate barrier stuck", "Security", "Medium"),
+        ]
+        statuses = ["New", "New", "Assigned", "Assigned", "In Progress", "In Progress", "Resolved", "Resolved", "Closed", "New", "Assigned", "In Progress"]
+        for i, (title, cat, prio) in enumerate(TICKETS):
+            st = statuses[i]
+            office = random.choice(office_objs)
+            vendor = random.choice(vendor_objs) if st in ("Assigned", "In Progress", "Resolved", "Closed") else None
+            db.add(MaintenanceTicket(
+                ticket_code=f"MNT{i + 1:04d}", title=title, category=cat, priority=prio,
+                status=st, office_id=office.id, vendor_id=vendor.id if vendor else None,
+                cost=random.choice([1500, 3000, 8000, 15000]) if st in ("Resolved", "Closed") else None,
+                due_date=date.today() + timedelta(days=random.randint(-5, 14)),
+                resolved_at=datetime.now() if st in ("Resolved", "Closed") else None,
+            ))
+        db.flush()
+        print(f"  {len(vendor_objs)} vendors, {len(TICKETS)} maintenance tickets")
 
         # ------------------------------------------------------------------ #
         # 20. Onboarding: default template + open checklists for recent joiners

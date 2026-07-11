@@ -9,8 +9,8 @@ from api.database import Base, engine
 from api import models  # noqa: F401 — ensure all models are registered
 from api.routers import (
     ai, analytics, attendance, auth, dashboard, departments, designations,
-    documents, employees, leaves, offices, onboarding, payroll, reports,
-    statutory, teams,
+    documents, employees, facilities, leaves, offices, onboarding, payroll,
+    reports, statutory, teams,
 )
 
 
@@ -51,7 +51,7 @@ app.include_router(auth.router, prefix="/api")
 _PROTECTED = [
     offices, departments, designations, employees, teams, payroll,
     attendance, leaves, dashboard, reports, analytics, ai, statutory,
-    documents, onboarding,
+    documents, onboarding, facilities,
 ]
 for module in _PROTECTED:
     app.include_router(

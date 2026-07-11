@@ -184,7 +184,8 @@ class SalaryStructure(Base):
     __tablename__ = "salary_structures"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False, unique=True)
+    # Not unique per employee: effective-dated rows form a revision history.
+    employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
     effective_from: Mapped[date] = mapped_column(Date, nullable=False)
     ctc_annual: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     basic_monthly: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
@@ -206,10 +207,36 @@ class SalaryStructure(Base):
     employee: Mapped["Employee"] = relationship("Employee", back_populates="salary_structure")
 
 
+class PayrollRun(Base):
+    """A monthly payroll cycle. Records belong to a run; a finalized run is
+    immutable (Draft → Review → Finalized → Paid)."""
+
+    __tablename__ = "payroll_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    payroll_month: Mapped[int] = mapped_column(Integer, nullable=False)
+    payroll_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Draft")  # Draft|Review|Finalized|Paid
+    employee_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_gross: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False, default=0)
+    total_deductions: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False, default=0)
+    total_net: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False, default=0)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    finalized_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    finalized_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    records: Mapped[List["PayrollRecord"]] = relationship("PayrollRecord", back_populates="run")
+
+    __table_args__ = (UniqueConstraint("payroll_month", "payroll_year", name="uq_payroll_run_period"),)
+
+
 class PayrollRecord(Base):
     __tablename__ = "payroll_records"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("payroll_runs.id"), nullable=True, index=True)
     employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=False)
     payroll_month: Mapped[int] = mapped_column(Integer, nullable=False)
     payroll_year: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -236,6 +263,7 @@ class PayrollRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
 
     employee: Mapped["Employee"] = relationship("Employee", back_populates="payroll_records")
+    run: Mapped[Optional["PayrollRun"]] = relationship("PayrollRun", back_populates="records")
 
     __table_args__ = (
         UniqueConstraint("employee_id", "payroll_month", "payroll_year", name="uq_payroll_emp_month"),
@@ -415,9 +443,13 @@ class Asset(Base):
     serial_number: Mapped[Optional[str]] = mapped_column(String(100), unique=True)
     purchase_date: Mapped[Optional[date]] = mapped_column(Date)
     warranty_till: Mapped[Optional[date]] = mapped_column(Date)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Available")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="Available")  # Available|Assigned|Repair|Retired
 
     assignments: Mapped[List["AssetAssignment"]] = relationship("AssetAssignment", back_populates="asset")
+
+    @property
+    def current_assignment(self) -> Optional["AssetAssignment"]:
+        return next((a for a in self.assignments if a.returned_date is None), None)
 
 
 class AssetAssignment(Base):
@@ -433,6 +465,61 @@ class AssetAssignment(Base):
 
     asset: Mapped["Asset"] = relationship("Asset", back_populates="assignments")
     employee: Mapped["Employee"] = relationship("Employee", back_populates="asset_assignments")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Facilities / Admin domain (maintenance, vendors, AMCs)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class Vendor(Base):
+    """A facilities vendor/supplier, with an optional AMC (annual maintenance
+    contract) whose renewal date drives expiry alerts."""
+
+    __tablename__ = "vendors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)  # HVAC, Housekeeping, IT, Security, Pantry…
+    contact_person: Mapped[Optional[str]] = mapped_column(String(150))
+    phone: Mapped[Optional[str]] = mapped_column(String(20))
+    email: Mapped[Optional[str]] = mapped_column(String(200))
+    amc_start: Mapped[Optional[date]] = mapped_column(Date)
+    amc_end: Mapped[Optional[date]] = mapped_column(Date)  # renewal date
+    amc_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    tickets: Mapped[List["MaintenanceTicket"]] = relationship("MaintenanceTicket", back_populates="vendor")
+
+
+class MaintenanceTicket(Base):
+    """A facilities maintenance request, tracked across a kanban workflow."""
+
+    __tablename__ = "maintenance_tickets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticket_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)  # Electrical, Plumbing, HVAC, IT, Furniture…
+    priority: Mapped[str] = mapped_column(String(20), nullable=False, default="Medium")  # Low|Medium|High|Urgent
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="New")  # New|Assigned|In Progress|Resolved|Closed
+    office_id: Mapped[int] = mapped_column(Integer, ForeignKey("offices.id"), nullable=False)
+    raised_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    vendor_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("vendors.id"), nullable=True)
+    cost: Mapped[Optional[float]] = mapped_column(Numeric(12, 2))
+    due_date: Mapped[Optional[date]] = mapped_column(Date)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+    office: Mapped["Office"] = relationship("Office")
+    vendor: Mapped[Optional["Vendor"]] = relationship("Vendor", back_populates="tickets")
+
+    __table_args__ = (
+        Index("ix_ticket_status", "status"),
+        Index("ix_ticket_office", "office_id"),
+    )
 
 
 class Document(Base):
