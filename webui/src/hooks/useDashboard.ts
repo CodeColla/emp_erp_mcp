@@ -22,3 +22,9 @@ export const useUpcomingBirthdays = () =>
 
 export const useAttendanceToday = () =>
   useQuery<AttendanceTodayItem[]>({ queryKey: ["dashboard", "attendance-today"], queryFn: () => api.get("/dashboard/attendance-today").then(r => r.data) });
+
+export const useOffices = () =>
+  useQuery<import("../types").Office[]>({
+    queryKey: ["offices"],
+    queryFn: () => api.get("/offices/").then((r) => r.data),
+  });

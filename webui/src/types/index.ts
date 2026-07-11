@@ -324,3 +324,70 @@ export interface StatutoryProfile {
   esi_number?: string | null;
   bank_account_number?: string | null;
 }
+
+// ── Payroll workspace ────────────────────────────────────────────────────────
+export interface PayrollRun {
+  id: number;
+  payroll_month: number;
+  payroll_year: number;
+  status: "Draft" | "Review" | "Finalized" | "Paid";
+  employee_count: number;
+  total_gross: number;
+  total_deductions: number;
+  total_net: number;
+  finalized_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+}
+export interface PayrollRunRow {
+  employee_id: number;
+  emp_code: string;
+  employee_name: string;
+  days_worked: number;
+  days_absent: number;
+  gross_earnings: number;
+  total_deductions: number;
+  net_pay: number;
+  payment_status: string;
+}
+export interface PayrollRunDetail extends PayrollRun { rows: PayrollRunRow[] }
+export interface SalaryRow {
+  employee_id: number; emp_code: string; employee_name: string;
+  department: string | null; ctc_annual: number; gross_monthly: number;
+  net_monthly: number; effective_from: string;
+}
+export interface StatutoryRow {
+  employee_id: number; emp_code: string; employee_name: string;
+  pan_last4: string | null; aadhaar_last4: string | null;
+  bank_account_last4: string | null; bank_ifsc: string | null; has_uan: boolean;
+}
+
+// ── Facilities workspace ─────────────────────────────────────────────────────
+export interface FacilitiesDashboard {
+  open_tickets: number;
+  overdue_tickets: number;
+  tickets_by_priority: { label: string; value: number }[];
+  assets_total: number;
+  assets_by_status: { label: string; value: number }[];
+  amc_expiring: { vendor: string; category: string; amc_end: string }[];
+}
+export interface Asset {
+  id: number; asset_code: string; asset_type: string; brand: string | null;
+  model: string | null; serial_number: string | null; status: string;
+  warranty_till: string | null; assigned_to: string | null; assigned_emp_id: number | null;
+}
+export interface Vendor {
+  id: number; name: string; category: string; contact_person: string | null;
+  phone: string | null; email: string | null; amc_start: string | null;
+  amc_end: string | null; amc_value: number | null; is_active: boolean;
+}
+export interface MaintenanceTicket {
+  id: number; ticket_code: string; title: string; category: string;
+  priority: string; status: string; office_id: number; office_name: string;
+  vendor_id: number | null; vendor_name: string | null; cost: number | null;
+  due_date: string | null; created_at: string;
+}
+export interface Premise {
+  office_id: number; name: string; city: string;
+  headcount: number; capacity: number; utilization: number;
+}

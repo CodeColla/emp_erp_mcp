@@ -937,7 +937,28 @@ def main():
                 })
         db.execute(AssetAssignment.__table__.insert(), aa_final)
         db.flush()
-        print(f"  {len(asset_rows)} assets, {len(aa_final)} assignments")
+
+        # Spare/unassigned pool so Facilities has assets to assign, plus a few
+        # in Repair / Retired for a realistic status mix.
+        spare_rows = []
+        SPARE_TYPES = [("Laptop", LAPTOP_BRANDS), ("Monitor", [("Dell", "U2422H"), ("LG", "27UP550")]),
+                       ("Docking Station", [("Dell", "WD19"), ("HP", "G5")]),
+                       ("Headset", [("Jabra", "Evolve2"), ("Logitech", "Zone")])]
+        for _ in range(70):
+            atype, brands = random.choice(SPARE_TYPES)
+            brand, model = random.choice(brands)
+            acode = f"ASST{asset_counter:04d}"
+            asset_counter += 1
+            spare_rows.append({
+                "asset_code": acode, "asset_type": atype, "brand": brand, "model": model,
+                "serial_number": f"SP{10000000 + asset_counter}{random.randint(10, 99)}",
+                "purchase_date": date.today() - timedelta(days=random.randint(30, 900)),
+                "warranty_till": date.today() + timedelta(days=random.randint(30, 900)),
+                "status": random.choices(["Available", "Repair", "Retired"], weights=[75, 15, 10])[0],
+            })
+        db.execute(Asset.__table__.insert(), spare_rows)
+        db.flush()
+        print(f"  {len(asset_rows) + len(spare_rows)} assets, {len(aa_final)} assignments")
 
         # ------------------------------------------------------------------ #
         # 18. Statutory profiles (encrypted PII) for every employee

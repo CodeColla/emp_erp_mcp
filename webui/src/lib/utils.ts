@@ -37,3 +37,17 @@ export function statusColor(status: string): string {
   };
   return map[status] ?? "bg-gray-100 text-gray-700";
 }
+
+/** Compact INR: ₹1.6 Cr / ₹71.4 L / ₹45,000 — for KPIs and dense tables. */
+export function formatINRCompact(amount?: number | null): string {
+  if (amount == null) return "—";
+  const abs = Math.abs(amount);
+  if (abs >= 1_00_00_000) return `₹${(amount / 1_00_00_000).toFixed(2)} Cr`;
+  if (abs >= 1_00_000) return `₹${(amount / 1_00_000).toFixed(1)} L`;
+  return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+export const MONTHS = [
+  "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];

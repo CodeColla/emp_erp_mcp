@@ -24,6 +24,18 @@ import MyProfilePage from "./pages/Me/MyProfilePage";
 import MyDocumentsPage from "./pages/Me/MyDocumentsPage";
 import MyOnboardingPage from "./pages/Me/MyOnboardingPage";
 import ComingSoon from "./pages/ComingSoon";
+import PayrollDashboard from "./pages/Payroll/PayrollDashboard";
+import PayrollRunsPage from "./pages/Payroll/PayrollRunsPage";
+import PayrollRunDetailPage from "./pages/Payroll/PayrollRunDetailPage";
+import SalaryStructuresPage from "./pages/Payroll/SalaryStructuresPage";
+import StatutoryRegisterPage from "./pages/Payroll/StatutoryRegisterPage";
+import PayslipsPage from "./pages/Payroll/PayslipsPage";
+import FacilitiesDashboard from "./pages/Facilities/FacilitiesDashboard";
+import MaintenancePage from "./pages/Facilities/MaintenancePage";
+import AssetsPage from "./pages/Facilities/AssetsPage";
+import VendorsPage from "./pages/Facilities/VendorsPage";
+import PremisesPage from "./pages/Facilities/PremisesPage";
+import FacilitiesReportsPage from "./pages/Facilities/FacilitiesReportsPage";
 
 /** Send each user to the home of their first available workspace. */
 function Home() {
@@ -60,23 +72,24 @@ export default function App() {
                     <Route path="/hr/assistant" element={<ChatPage />} />
                   </Route>
 
-                  {/* ── Facilities workspace (greenfield) ── */}
+                  {/* ── Facilities workspace ── */}
                   <Route element={<RequireRole roles={["facilities"]} />}>
-                    <Route path="/fac/dashboard" element={<ComingSoon title="Facilities Dashboard" />} />
-                    <Route path="/fac/maintenance" element={<ComingSoon title="Maintenance" note="Ticket kanban across offices — greenfield module." />} />
-                    <Route path="/fac/assets" element={<ComingSoon title="Assets & Inventory" note="Asset register + assign/return; backend model exists, API is next." />} />
-                    <Route path="/fac/vendors" element={<ComingSoon title="Vendors & AMCs" />} />
-                    <Route path="/fac/premises" element={<ComingSoon title="Premises & Seating" />} />
-                    <Route path="/fac/reports" element={<ComingSoon title="Facilities Reports" />} />
+                    <Route path="/fac/dashboard" element={<FacilitiesDashboard />} />
+                    <Route path="/fac/maintenance" element={<MaintenancePage />} />
+                    <Route path="/fac/assets" element={<AssetsPage />} />
+                    <Route path="/fac/vendors" element={<VendorsPage />} />
+                    <Route path="/fac/premises" element={<PremisesPage />} />
+                    <Route path="/fac/reports" element={<FacilitiesReportsPage />} />
                   </Route>
 
                   {/* ── Payroll workspace ── */}
                   <Route element={<RequireRole roles={["payroll_admin"]} />}>
-                    <Route path="/pay/dashboard" element={<ComingSoon title="Payroll Dashboard" />} />
-                    <Route path="/pay/runs" element={<ComingSoon title="Payroll Runs" note="Draft → Review → Finalize → Paid — Phase 3." />} />
-                    <Route path="/pay/salary" element={<ComingSoon title="Salary Structures" />} />
-                    <Route path="/pay/statutory" element={<ComingSoon title="Statutory" note="PF/ESI/PT/TDS registers and masked identifiers." />} />
-                    <Route path="/pay/payslips" element={<ComingSoon title="Payslips" />} />
+                    <Route path="/pay/dashboard" element={<PayrollDashboard />} />
+                    <Route path="/pay/runs" element={<PayrollRunsPage />} />
+                    <Route path="/pay/runs/:id" element={<PayrollRunDetailPage />} />
+                    <Route path="/pay/salary" element={<SalaryStructuresPage />} />
+                    <Route path="/pay/statutory" element={<StatutoryRegisterPage />} />
+                    <Route path="/pay/payslips" element={<PayslipsPage />} />
                     <Route path="/pay/reports" element={<PayrollReportPage />} />
                   </Route>
 
