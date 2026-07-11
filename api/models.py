@@ -465,6 +465,11 @@ class Document(Base):
 
     employee: Mapped["Employee"] = relationship("Employee", back_populates="documents")
 
+    @property
+    def has_file(self) -> bool:
+        """False for legacy metadata-only rows — nothing to download/preview."""
+        return self.storage_key is not None
+
     __table_args__ = (
         Index("ix_documents_emp", "employee_id"),
         Index("ix_documents_status", "status"),

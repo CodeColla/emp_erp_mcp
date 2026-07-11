@@ -1,19 +1,25 @@
 """
-Populate the ERP SQLite database with realistic seed data.
-Run from the project root: python3 populate.py
+DEV-ONLY seeder: fills the database (Postgres via DATABASE_URL) with synthetic
+data, uploads sample document files to MinIO, and creates three dev logins
+(admin/hr/emp @test.local). Never run against real HR data — real rosters come
+in through `python -m api.importers.employees`.
+
+Run from the project root:  python populate.py
+Employee count (default 300):  SEED_EMPLOYEES=500 python populate.py
 """
 
+import hashlib
+import io
 import os
 import sys
 import json
 import random
 import calendar
+import uuid
 from datetime import date, datetime, timedelta
 
 # ensure project root is in path so `api` package is importable
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-os.makedirs("db", exist_ok=True)
 
 from sqlalchemy import text
 from api.database import engine, SessionLocal
@@ -22,9 +28,15 @@ from api.models import (
     SalaryStructure, PayrollRecord, AttendanceRecord, LeaveType, LeaveBalance,
     LeaveApplication, Skill, EmployeeSkill, Certification, Project,
     ProjectAssignment, Asset, AssetAssignment, Document,
+    EmployeeStatutoryProfile, OnboardingTemplate, OnboardingTemplateItem, User,
 )
+from api.auth import hash_password
+from api.crypto import blind_index
+from api.services.onboarding_service import instantiate_checklist
 
 random.seed(42)
+
+SEED_EMPLOYEES = int(os.environ.get("SEED_EMPLOYEES", "300"))
 
 # ---------------------------------------------------------------------------
 # Name pools
@@ -98,16 +110,35 @@ CTC_RANGE = {
     "L10":(12000000,30000000),
 }
 
-DEPT_DIST = {
+def _scale_dist(dist: dict, target: int) -> dict:
+    """Scale a {bucket: count} distribution so its counts sum to `target`,
+    keeping proportions and at least 1 per bucket."""
+    total = sum(dist.values())
+    scaled = {k: max(1, round(v * target / total)) for k, v in dist.items()}
+    keys = sorted(scaled, key=lambda k: scaled[k], reverse=True)
+    i = 0
+    while sum(scaled.values()) > target:
+        k = keys[i % len(keys)]
+        if scaled[k] > 1:
+            scaled[k] -= 1
+        i += 1
+    i = 0
+    while sum(scaled.values()) < target:
+        scaled[keys[i % len(keys)]] += 1
+        i += 1
+    return scaled
+
+
+DEPT_DIST = _scale_dist({
     "SWD":480,"HW":280,"IT":180,"SALES":160,"PROD":150,
     "FIN":140,"OPS":130,"MKT":100,"PM":100,"ADMIN":80,
     "HR":90,"TECH":70,"LEGAL":50,"EXEC":20,
-}
+}, SEED_EMPLOYEES)
 
-OFFICE_DIST = {
+OFFICE_DIST = _scale_dist({
     "Bangalore":600,"Hyderabad":400,"Pune":350,"Mumbai":300,
     "Delhi":200,"Chennai":150,"Singapore":60,"Sydney":40,
-}
+}, SEED_EMPLOYEES)
 
 SKILL_POOL_BY_DEPT = {
     "SWD":  ["Python","JavaScript","TypeScript","React","Node.js","FastAPI","Django","Spring Boot",
@@ -327,7 +358,7 @@ def main():
         employees: list[Employee] = []
         emp_by_dept: dict = {}  # dept_code -> [Employee]
 
-        total_emp = sum(DEPT_DIST.values())  # 2100
+        total_emp = sum(DEPT_DIST.values())  # == SEED_EMPLOYEES
 
         for i in range(total_emp):
             emp_code = f"EMP{i+1:04d}"
@@ -877,31 +908,155 @@ def main():
         print(f"  {len(asset_rows)} assets, {len(aa_final)} assignments")
 
         # ------------------------------------------------------------------ #
-        # 18. Documents
+        # 18. Statutory profiles (encrypted PII) for every employee
         # ------------------------------------------------------------------ #
-        print("Inserting documents...")
-        doc_rows = []
+        print("Inserting statutory profiles (encrypted)...")
         PAN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        for emp in employees:
-            pan = "".join(random.choices(PAN_CHARS, k=5)) + "".join(random.choices("0123456789", k=4)) + random.choice(PAN_CHARS)
-            aadhaar = " ".join(["".join(random.choices("0123456789", k=4)) for _ in range(3)])
-            doc_rows.append({
-                "employee_id": emp.id,
-                "doc_type": "PAN",
-                "doc_number": pan,
-                "is_verified": True,
-                "uploaded_at": datetime.combine(emp.date_joined, datetime.min.time()),
-            })
-            doc_rows.append({
-                "employee_id": emp.id,
-                "doc_type": "Aadhaar",
-                "doc_number": aadhaar,
-                "is_verified": True,
-                "uploaded_at": datetime.combine(emp.date_joined, datetime.min.time()),
-            })
-        db.execute(Document.__table__.insert(), doc_rows)
+        for i, emp in enumerate(employees):
+            # unique, deterministic-format synthetic identifiers
+            aadhaar = f"{200000000000 + emp.id * 37:012d}"
+            pan = ("".join(random.choices(PAN_CHARS, k=5))
+                   + f"{1000 + emp.id:04d}"[:4] + random.choice(PAN_CHARS))
+            db.add(EmployeeStatutoryProfile(
+                employee_id=emp.id,
+                aadhaar_number=aadhaar,
+                aadhaar_last4=aadhaar[-4:],
+                aadhaar_index=blind_index(aadhaar),
+                pan_number=pan,
+                pan_last4=pan[-4:],
+                pan_index=blind_index(pan),
+                bank_account_number=f"{50100000000000 + emp.id}",
+                bank_account_last4=f"{50100000000000 + emp.id}"[-4:],
+                bank_ifsc=random.choice(["HDFC0001234", "ICIC0004321", "SBIN0005678", "AXIS0002468"]),
+                name_as_per_bank=f"{emp.first_name} {emp.last_name}",
+            ))
+            if i % 100 == 0:
+                db.flush()
         db.flush()
-        print(f"  {len(doc_rows)} documents")
+        print(f"  {len(employees)} statutory profiles")
+
+        # ------------------------------------------------------------------ #
+        # 19. Document vault — real PDF files in MinIO, mixed statuses
+        # ------------------------------------------------------------------ #
+        print("Uploading sample documents to MinIO...")
+
+        def make_pdf(title: str, line: str) -> bytes:
+            """Tiny hand-rolled one-page PDF that browsers render fine."""
+            content = f"BT /F1 18 Tf 60 720 Td ({title}) Tj 0 -30 Td /F1 11 Tf ({line}) Tj ET"
+            objs = [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+            ]
+            out, offsets = "%PDF-1.4\n", []
+            for n, body in enumerate(objs, start=1):
+                offsets.append(len(out.encode()))
+                out += f"{n} 0 obj\n{body}\nendobj\n"
+            xref_at = len(out.encode())
+            out += f"xref\n0 {len(objs)+1}\n0000000000 65535 f \n"
+            out += "".join(f"{off:010d} 00000 n \n" for off in offsets)
+            out += f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF"
+            return out.encode()
+
+        doc_count = 0
+        try:
+            from api.storage import get_storage
+            storage = get_storage()
+            DOC_PLAN = ["aadhaar", "pan", "offer_letter", "resume"]
+            REJECT_REASONS = ["Scan is blurry — please re-upload", "Wrong document uploaded", "Photo does not match records"]
+            vault_emps = employees[:60]
+            today = date.today()
+            for i, emp in enumerate(vault_emps):
+                n_docs = random.randint(2, 4)
+                for doc_type in DOC_PLAN[:n_docs]:
+                    # a dozen Pending for the HR queue, a few Rejected, rest Verified
+                    if i < 6 and doc_type in ("aadhaar", "pan"):
+                        status = "Pending"
+                    elif i in (6, 7, 8) and doc_type == "resume":
+                        status = "Rejected"
+                    else:
+                        status = "Verified"
+                    pdf = make_pdf(
+                        f"{doc_type.replace('_', ' ').title()} — {emp.first_name} {emp.last_name}",
+                        f"Synthetic sample document for {emp.emp_code} (dev seed data)",
+                    )
+                    key = f"employees/{emp.id}/documents/{uuid.uuid4()}.pdf"
+                    storage.put(key, io.BytesIO(pdf), "application/pdf")
+                    expiry = None
+                    if doc_type == "aadhaar" and i % 7 == 0:
+                        # a few expiring soon → future expiry-alert demo material
+                        expiry = today + timedelta(days=random.choice([20, 45, 300]))
+                    db.add(Document(
+                        employee_id=emp.id,
+                        doc_type=doc_type,
+                        status=status,
+                        is_verified=status == "Verified",
+                        rejection_reason=random.choice(REJECT_REASONS) if status == "Rejected" else None,
+                        storage_key=key,
+                        original_filename=f"{doc_type}_{emp.emp_code.lower()}.pdf",
+                        mime_type="application/pdf",
+                        size_bytes=len(pdf),
+                        checksum_sha256=hashlib.sha256(pdf).hexdigest(),
+                        expiry_date=expiry,
+                        uploaded_at=datetime.combine(emp.date_joined, datetime.min.time()),
+                    ))
+                    doc_count += 1
+            db.flush()
+            print(f"  {doc_count} documents with files (first {len(vault_emps)} employees)")
+        except Exception as e:
+            print(f"  WARNING: MinIO unreachable ({type(e).__name__}: {e}) — skipped file-backed documents.")
+            print("  Start it with: docker compose up -d minio && rerun populate.py")
+
+        # ------------------------------------------------------------------ #
+        # 20. Onboarding: default template + open checklists for recent joiners
+        # ------------------------------------------------------------------ #
+        print("Creating onboarding template + checklists...")
+        template = OnboardingTemplate(name="Standard Joining Kit", is_default=True,
+                                      description="Documents and setup steps for every new joiner")
+        db.add(template)
+        db.flush()
+        for order, (title, doc_type, role, due) in enumerate([
+            ("Upload Aadhaar card", "aadhaar", "employee", 3),
+            ("Upload PAN card", "pan", "employee", 3),
+            ("Upload signed offer letter", "offer_letter", "employee", 5),
+            ("Upload bank proof (cancelled cheque/passbook)", "bank_proof", "employee", 7),
+            ("Provision laptop and email account", None, "hr", 2),
+            ("Add to payroll and PF/ESI registers", None, "hr", 10),
+        ], start=1):
+            db.add(OnboardingTemplateItem(
+                template_id=template.id, title=title, required_doc_type=doc_type,
+                assignee_role=role, due_days=due, sort_order=order,
+            ))
+        db.flush()
+
+        recent_joiners = sorted(employees, key=lambda e: e.date_joined, reverse=True)[:6]
+        for emp in recent_joiners:
+            checklist = instantiate_checklist(db, emp, template)
+            db.flush()
+            # some tasks already done, so the board shows real progress
+            for task in checklist.tasks:
+                if random.random() < 0.4:
+                    task.status = "Done"
+                    task.completed_at = datetime.now()
+        db.flush()
+        print(f"  1 template, {len(recent_joiners)} open checklists")
+
+        # ------------------------------------------------------------------ #
+        # 21. Dev logins (NEVER seed these in a production deployment)
+        # ------------------------------------------------------------------ #
+        print("Creating dev users...")
+        demo_emp = next((e for e in employees if e.emp_code == "EMP0042"), employees[0])
+        for email, role, emp_id, pw in [
+            ("admin@test.local", "admin", None, "adminpass123"),
+            ("hr@test.local", "hr", None, "hrpass12345"),
+            ("emp@test.local", "employee", demo_emp.id, "emppass12345"),
+        ]:
+            db.add(User(email=email, password_hash=hash_password(pw), role=role, employee_id=emp_id))
+        db.flush()
+        print(f"  3 dev users (emp@test.local → {demo_emp.emp_code})")
 
         # ------------------------------------------------------------------ #
         # Commit everything

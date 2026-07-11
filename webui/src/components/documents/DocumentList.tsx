@@ -1,6 +1,8 @@
-import { Download, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Download, Eye, Trash2 } from "lucide-react";
 import StatusBadge from "../common/StatusBadge";
 import EmptyState from "../common/EmptyState";
+import DocumentPreview from "./DocumentPreview";
 import { DOC_TYPE_LABELS, downloadDocument, useDeleteDocument } from "../../hooks/useDocuments";
 import { formatDate } from "../../lib/utils";
 import { useAuth } from "../../lib/auth";
@@ -16,6 +18,7 @@ function sizeLabel(bytes: number | null) {
 export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
   const { user } = useAuth();
   const del = useDeleteDocument();
+  const [previewDoc, setPreviewDoc] = useState<EmployeeDocument | null>(null);
   const isHR = user?.role === "hr" || user?.role === "admin";
 
   if (!docs.length) {
@@ -57,13 +60,24 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
-                      <button
-                        onClick={() => downloadDocument(d.id)}
-                        title="Download"
-                        className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                      >
-                        <Download size={15} />
-                      </button>
+                      {d.has_file && (
+                        <button
+                          onClick={() => setPreviewDoc(d)}
+                          title="Preview"
+                          className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                        >
+                          <Eye size={15} />
+                        </button>
+                      )}
+                      {d.has_file && (
+                        <button
+                          onClick={() => downloadDocument(d.id)}
+                          title="Download"
+                          className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                        >
+                          <Download size={15} />
+                        </button>
+                      )}
                       {canDelete && (
                         <button
                           onClick={() => del.mutate(d.id)}
@@ -81,6 +95,7 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
           </tbody>
         </table>
       </div>
+      {previewDoc && <DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
     </div>
   );
 }

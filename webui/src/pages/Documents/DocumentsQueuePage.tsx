@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Download, X } from "lucide-react";
+import { Check, Eye, X } from "lucide-react";
 import PageHeader from "../../components/layout/PageHeader";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import EmptyState from "../../components/common/EmptyState";
+import DocumentPreview from "../../components/documents/DocumentPreview";
 import {
-  DOC_TYPE_LABELS, downloadDocument, useDocumentQueue,
+  DOC_TYPE_LABELS, useDocumentQueue,
   useRejectDocument, useVerifyDocument,
 } from "../../hooks/useDocuments";
 import { formatDate } from "../../lib/utils";
+import type { EmployeeDocument } from "../../types";
 
 export default function DocumentsQueuePage() {
   const { data: queue, isLoading } = useDocumentQueue();
@@ -16,6 +18,7 @@ export default function DocumentsQueuePage() {
   const reject = useRejectDocument();
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
+  const [previewDoc, setPreviewDoc] = useState<EmployeeDocument | null>(null);
 
   const submitReject = async () => {
     if (rejectingId == null || !reason.trim()) return;
@@ -63,11 +66,11 @@ export default function DocumentsQueuePage() {
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
                           <button
-                            onClick={() => downloadDocument(d.id)}
-                            title="View file"
-                            className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                            onClick={() => setPreviewDoc(d)}
+                            title="Preview document"
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition-colors"
                           >
-                            <Download size={15} />
+                            <Eye size={14} /> Preview
                           </button>
                           <button
                             onClick={() => verify.mutate(d.id)}
@@ -93,6 +96,8 @@ export default function DocumentsQueuePage() {
           </div>
         )}
       </div>
+
+      {previewDoc && <DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
 
       {/* Reject reason dialog */}
       {rejectingId != null && (

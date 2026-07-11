@@ -239,6 +239,7 @@ export interface EmployeeDocument {
   uploaded_at: string;
   verified_at: string | null;
   rejection_reason: string | null;
+  has_file: boolean;
   emp_code?: string;
   employee_name?: string;
 }

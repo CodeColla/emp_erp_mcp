@@ -45,10 +45,17 @@ echo "[3] Installing Node.js dependencies for webui..."
 (cd webui && npm install --silent)
 echo "    Done"
 
-# 4. Seed the database
+# 4. Seed the database (needs Postgres + MinIO running)
 echo ""
 echo "[4] Seeding the database (this takes ~30s)..."
-.venv/bin/python populate.py
+if ! .venv/bin/python -c "import psycopg; psycopg.connect('postgresql://erp:erp@localhost:5432/erp', connect_timeout=3)" 2>/dev/null; then
+  echo "    Postgres is not reachable — start it first:"
+  echo "      docker compose up -d     (may need sudo)"
+  echo "    then run:  .venv/bin/alembic upgrade head && .venv/bin/python populate.py"
+else
+  .venv/bin/alembic upgrade head
+  .venv/bin/python populate.py
+fi
 
 # 5. .env — Gemini key + generated secrets
 echo ""

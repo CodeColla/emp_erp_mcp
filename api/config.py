@@ -22,9 +22,9 @@ class Settings(BaseSettings):
     )
 
     # ── Database ────────────────────────────────────────────────────────────
-    # Default: local SQLite for zero-friction dev. Production: Postgres via
-    #   DATABASE_URL=postgresql+psycopg://erp:erp@localhost:5432/erp
-    database_url: str = f"sqlite:///{os.path.join(BASE_DIR, 'db', 'erp.db')}"
+    # Postgres is the only supported database (docker compose up -d postgres).
+    # SQLite remains solely for the test suite, which overrides this via env.
+    database_url: str = "postgresql+psycopg://erp:erp@localhost:5432/erp"
 
     # ── API server ──────────────────────────────────────────────────────────
     api_host: str = "127.0.0.1"

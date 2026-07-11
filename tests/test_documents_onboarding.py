@@ -19,9 +19,9 @@ class FakeStorage:
     def put(self, key, fileobj, content_type):
         self.objects[key] = fileobj.read()
 
-    def presigned_url(self, key, download_filename):
+    def presigned_url(self, key, download_filename, inline=False):
         assert key in self.objects
-        return f"https://fake-storage/{key}?sig=test"
+        return f"https://fake-storage/{key}?sig=test&inline={inline}"
 
     def delete(self, key):
         self.objects.pop(key, None)

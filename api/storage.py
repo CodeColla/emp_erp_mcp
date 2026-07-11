@@ -45,15 +45,17 @@ class ObjectStorage:
             ExtraArgs={"ContentType": content_type},
         )
 
-    def presigned_url(self, key: str, download_filename: str) -> str:
-        """Short-lived GET URL; browser saves under the original filename."""
+    def presigned_url(self, key: str, download_filename: str, inline: bool = False) -> str:
+        """Short-lived GET URL. inline=True renders in the browser (preview);
+        otherwise it downloads under the original filename."""
         self._ensure_bucket()
+        disposition = "inline" if inline else f'attachment; filename="{download_filename}"'
         return self._client.generate_presigned_url(
             "get_object",
             Params={
                 "Bucket": self._bucket,
                 "Key": key,
-                "ResponseContentDisposition": f'attachment; filename="{download_filename}"',
+                "ResponseContentDisposition": disposition,
             },
             ExpiresIn=settings.s3_presign_expiry_seconds,
         )

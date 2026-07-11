@@ -17,7 +17,7 @@ from api.routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.database_url.startswith("sqlite"):
-        # Dev convenience only (non-destructive). Postgres schema is managed
+        # SQLite is used ONLY by the test suite. Postgres schema is managed
         # exclusively by Alembic migrations.
         Base.metadata.create_all(engine)
     if settings.jwt_secret == "dev-only-insecure-secret-change-me":

@@ -160,6 +160,27 @@ export default function OnboardingPage() {
         }
       />
       <div className="p-6 max-w-6xl mx-auto space-y-6">
+        {/* How this works */}
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-5 text-sm text-slate-700">
+          <p className="font-semibold text-slate-800 mb-2">How onboarding works</p>
+          <ol className="list-decimal list-inside space-y-1">
+            <li>
+              <span className="font-medium">Create a template</span> — a reusable checklist of joining
+              tasks (collect Aadhaar, sign contract, provision laptop…). You usually need just one,
+              marked <span className="font-medium">Default</span>.
+            </li>
+            <li>
+              <span className="font-medium">Add an employee</span> — the default template automatically
+              creates that person&apos;s own checklist. Nothing to do manually.
+            </li>
+            <li>
+              <span className="font-medium">Watch it complete itself</span> — tasks linked to a document
+              type are ticked off the moment the employee uploads that document; HR tasks are ticked
+              here or on the employee&apos;s profile. Cards below show each new joiner&apos;s progress.
+            </li>
+          </ol>
+        </div>
+
         {building && <TemplateBuilder onClose={() => setBuilding(false)} />}
 
         {/* Open checklists board */}

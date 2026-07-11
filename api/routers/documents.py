@@ -17,7 +17,7 @@ from datetime import date, datetime
 from typing import List, Optional
 
 from fastapi import (
-    APIRouter, Depends, File, Form, HTTPException, Request, UploadFile,
+    APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile,
 )
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
@@ -87,6 +87,7 @@ class DocumentOut(BaseModel):
     uploaded_at: datetime
     verified_at: Optional[datetime]
     rejection_reason: Optional[str]
+    has_file: bool = False
 
 
 class QueueDocumentOut(DocumentOut):
@@ -203,20 +204,29 @@ def verification_queue(
 def download_document(
     doc_id: int,
     request: Request,
+    disposition: str = Query("attachment", pattern="^(attachment|inline)$"),
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_current_user),
 ):
+    """Presigned URL for the file. disposition=inline → browser renders it
+    (the in-app preview); attachment → saves under the original filename."""
     doc = db.get(Document, doc_id)
     if not doc or not doc.storage_key:
         raise HTTPException(status_code=404, detail="Document not found")
     ensure_self_or_roles(principal, doc.employee_id, "hr")
     log_action(
         db, principal, "read_sensitive", "document", doc.id,
-        after={"doc_type": doc.doc_type, "employee_id": doc.employee_id},
+        after={"doc_type": doc.doc_type, "employee_id": doc.employee_id,
+               "mode": disposition},
         request=request, commit=True,
     )
-    url = get_storage().presigned_url(doc.storage_key, doc.original_filename or f"document-{doc.id}")
-    return {"url": url, "expires_in": settings.s3_presign_expiry_seconds}
+    url = get_storage().presigned_url(
+        doc.storage_key,
+        doc.original_filename or f"document-{doc.id}",
+        inline=disposition == "inline",
+    )
+    return {"url": url, "mime_type": doc.mime_type,
+            "expires_in": settings.s3_presign_expiry_seconds}
 
 
 @router.patch("/{doc_id}/verify", response_model=DocumentOut)
