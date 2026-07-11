@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { Settings, UsersRound, ScrollText, Building, type LucideIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { useAuth, hasRole } from "../../lib/auth";
+import { useAuth, isSuperAdmin } from "../../lib/auth";
 import { getWorkspace, type WorkspaceId, type NavItem } from "../../lib/workspaces";
 import { useDocumentQueue } from "../../hooks/useDocuments";
 
@@ -42,10 +42,10 @@ function Item({ item, badge }: { item: NavItem; badge?: number }) {
 export default function Sidebar({ activeWorkspace }: { activeWorkspace: WorkspaceId }) {
   const { user } = useAuth();
   const ws = getWorkspace(activeWorkspace);
-  const showAdmin = hasRole(user, "admin");
+  const showAdmin = isSuperAdmin(user);
 
   // Live pending-documents count for the HR "Documents" badge.
-  const { data: queue } = useDocumentQueue(activeWorkspace === "hr" && hasRole(user, "hr"));
+  const { data: queue } = useDocumentQueue(activeWorkspace === "hr");
   const docsCount = queue?.length ?? 0;
 
   return (

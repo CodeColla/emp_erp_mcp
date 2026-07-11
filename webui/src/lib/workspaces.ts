@@ -104,7 +104,7 @@ export function getWorkspace(id: WorkspaceId): Workspace {
  * employee record unlocks the self-service portal). */
 export function availableWorkspaces(user: AuthUser | null): Workspace[] {
   if (!user) return [];
-  const isAdmin = user.roles.includes("admin");
+  const isAdmin = user.roles.includes("admin") || user.roles.includes("super_admin");
   return WORKSPACES.filter((w) => {
     if (w.id === "portal") return user.employee_id != null;
     return isAdmin || w.grantedBy.some((r) => user.roles.includes(r));

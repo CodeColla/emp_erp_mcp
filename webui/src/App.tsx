@@ -9,6 +9,9 @@ import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/Login";
+import SignupPage from "./pages/Signup";
+import UsersRolesPage from "./pages/Admin/UsersRolesPage";
+import CompanyProfilePage from "./pages/Admin/CompanyProfilePage";
 import Dashboard from "./pages/Dashboard";
 import EmployeesPage from "./pages/Employees/EmployeesPage";
 import EmployeeProfilePage from "./pages/Employees/EmployeeProfilePage";
@@ -53,6 +56,7 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
               <Route element={<RequireAuth />}>
                 <Route element={<AppLayout />}>
                   <Route path="/" element={<Home />} />
@@ -100,9 +104,9 @@ export default function App() {
 
                   {/* ── Administration (admin) ── */}
                   <Route element={<RequireRole roles={["admin"]} />}>
-                    <Route path="/admin/users" element={<ComingSoon title="Users & Roles" />} />
+                    <Route path="/admin/users" element={<UsersRolesPage />} />
                     <Route path="/admin/settings" element={<ComingSoon title="Settings" />} />
-                    <Route path="/admin/company" element={<ComingSoon title="Company profile" />} />
+                    <Route path="/admin/company" element={<CompanyProfilePage />} />
                     <Route path="/admin/audit" element={<AuditLogPage />} />
                   </Route>
                 </Route>

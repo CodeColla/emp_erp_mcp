@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Building2, Loader2 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 
@@ -82,7 +82,7 @@ export default function LoginPage() {
         </form>
 
         <p className="text-xs text-slate-400 text-center mt-6">
-          Accounts are created by HR — contact your administrator.
+          New here? <Link to="/signup" className="text-primary font-medium">Create an organization</Link>
         </p>
       </div>
     </div>

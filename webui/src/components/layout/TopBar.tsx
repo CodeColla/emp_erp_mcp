@@ -3,6 +3,7 @@ import { useAuth } from "../../lib/auth";
 import { useTheme } from "../../lib/theme";
 import { initials } from "../../lib/utils";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
+import OrgSwitcher from "./OrgSwitcher";
 import type { WorkspaceId } from "../../lib/workspaces";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -26,6 +27,8 @@ export default function TopBar({ activeWorkspace }: { activeWorkspace: Workspace
         <span className="text-[15px] font-bold text-ink tracking-tight hidden sm:block">TechCorp ERP</span>
       </div>
 
+      <OrgSwitcher />
+      <span className="text-line">/</span>
       <WorkspaceSwitcher activeId={activeWorkspace} />
 
       {/* Search (visual placeholder for now) */}
