@@ -29,6 +29,7 @@ def log_action(
     if request is not None and request.client:
         ip = request.client.host
     db.add(AuditLog(
+        org_id=principal.org_id if principal else None,
         actor_user_id=principal.id if principal else None,
         actor_email=principal.email if principal else None,
         action=action,

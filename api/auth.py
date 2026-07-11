@@ -1,19 +1,17 @@
 """
-Authentication & role-based access control.
+Authentication, multi-tenant context & role-based access control.
 
-Design (locked in the Phase-0 plan):
-  - Hand-rolled JWT — internal single-tenant tool; no self-registration, no
-    OAuth dance. Swappable for Google Workspace OIDC later without touching
-    routers (same Principal contract).
-  - Roles: admin | hr | payroll_admin | employee. "admin" passes every role
-    check. Manager rights are DERIVED from Employee.manager_id (Phase 2), not
-    a role.
-  - Service tokens (for the MCP server) are JWTs with sub="service:<name>" and
-    no DB row; they carry a role like any user.
+- Hand-rolled JWT. The token carries the user id AND the active organization.
+- A user's roles and data-scope are per-organization (OrgMembership); switching
+  org re-issues a token for that org. get_current_user re-reads the membership
+  from the DB each request (so role/scope/deactivation changes take effect at
+  once) and sets the request's org context (api.database.current_org), which
+  drives tenant isolation on every query.
+- super_admin (org owner) passes every role check within its org.
 
-CLI (run from repo root with the api venv):
-  python -m api.auth create-user --email hr@corp.in --password s3cret --role hr [--emp-code EMP0001]
-  python -m api.auth mint-service-token --name mcp --role hr --days 365
+CLI (repo root, api venv):
+  python -m api.auth create-user --org-id 1 --email hr@x.in --password s3cret --roles hr,facilities
+  python -m api.auth mint-service-token --name mcp --org-id 1 --role hr --days 365
 """
 
 from dataclasses import dataclass, field
@@ -28,17 +26,15 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from api.config import settings
-from api.database import get_db
-from api.models import ROLES, Employee, User
+from api.database import get_db, set_current_org
+from api.models import ROLES, SUPERUSER_ROLES, Employee, OrgMembership, User
 
 _hasher = PasswordHasher()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Passwords & tokens
-# ─────────────────────────────────────────────────────────────────────────────
+# ── Passwords & tokens ───────────────────────────────────────────────────────
 
 def hash_password(plain: str) -> str:
     return _hasher.hash(plain)
@@ -53,70 +49,59 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user: User) -> str:
+def _encode(payload: dict) -> str:
     now = datetime.now(timezone.utc)
-    roles = user.role_list
-    payload = {
-        "sub": str(user.id),
-        "email": user.email,
-        "role": roles[0],  # primary, for back-compat
-        "roles": roles,
-        "employee_id": user.employee_id,
-        "type": "access",
-        "iat": now,
-        "exp": now + timedelta(hours=settings.jwt_expiry_hours),
-    }
+    payload = {**payload, "iat": now, "exp": now + timedelta(hours=settings.jwt_expiry_hours)}
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def create_service_token(name: str, role: str, days: int) -> str:
+def create_access_token(user: User, org_id: Optional[int]) -> str:
+    return _encode({"sub": str(user.id), "email": user.email, "org_id": org_id, "type": "access"})
+
+
+def create_service_token(name: str, role: str, org_id: int, days: int) -> str:
     now = datetime.now(timezone.utc)
-    payload = {
-        "sub": f"service:{name}",
-        "email": f"{name}@service.local",
-        "role": role,
-        "roles": [role],
-        "employee_id": None,
-        "type": "service",
-        "iat": now,
-        "exp": now + timedelta(days=days),
-    }
-    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        {"sub": f"service:{name}", "email": f"{name}@service.local", "org_id": org_id,
+         "roles": [role], "type": "service", "iat": now, "exp": now + timedelta(days=days)},
+        settings.jwt_secret, algorithm=settings.jwt_algorithm,
+    )
 
 
 def decode_token(token: str) -> dict:
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Request principal & dependencies
-# ─────────────────────────────────────────────────────────────────────────────
+# ── Principal & dependencies ─────────────────────────────────────────────────
 
 @dataclass
 class Principal:
-    """The authenticated caller — a human user or a service account."""
-
-    id: Optional[int]  # users.id; None for service tokens
+    id: Optional[int]
     email: str
-    role: str  # primary role (roles[0]) — kept for display/back-compat
+    org_id: Optional[int]        # active organization
+    role: str                    # primary role in the active org (roles[0])
     employee_id: Optional[int]
-    is_service: bool = False
     roles: List[str] = field(default_factory=list)
-
-    def __post_init__(self):
-        if not self.roles:
-            self.roles = [self.role]
+    is_org_wide: bool = True
+    scope_office_ids: List[int] = field(default_factory=list)
+    is_service: bool = False
 
     def has_role(self, *roles: str) -> bool:
-        return "admin" in self.roles or any(r in self.roles for r in roles)
+        if any(r in self.roles for r in SUPERUSER_ROLES):
+            return True
+        return any(r in self.roles for r in roles)
+
+    @property
+    def office_scoped(self) -> bool:
+        """True if this caller is limited to specific offices (superusers never are)."""
+        if self.has_role(*SUPERUSER_ROLES):
+            return False
+        return not self.is_org_wide
 
 
 def _unauthorized(detail: str = "Not authenticated") -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=detail,
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail,
+                         headers={"WWW-Authenticate": "Bearer"})
 
 
 def get_current_user(
@@ -132,112 +117,123 @@ def get_current_user(
     except jwt.InvalidTokenError:
         raise _unauthorized("Invalid token")
 
+    org_id = claims.get("org_id")
     sub = str(claims.get("sub", ""))
-    if sub.startswith("service:"):
-        roles = claims.get("roles") or [claims.get("role", "employee")]
-        return Principal(
-            id=None,
-            email=claims.get("email", sub),
-            role=roles[0],
-            employee_id=None,
-            is_service=True,
-            roles=roles,
-        )
 
-    # Human tokens are re-checked against the DB so deactivation/role changes
-    # take effect immediately, not at token expiry.
+    if sub.startswith("service:"):
+        set_current_org(org_id)
+        roles = claims.get("roles") or ["employee"]
+        return Principal(id=None, email=claims.get("email", sub), org_id=org_id,
+                         role=roles[0], employee_id=None, roles=roles, is_service=True)
+
     user = db.get(User, int(sub)) if sub.isdigit() else None
     if not user or not user.is_active:
         raise _unauthorized("Account is disabled or missing")
-    roles = user.role_list
+
+    membership = None
+    if org_id is not None:
+        membership = (
+            db.query(OrgMembership)
+            .filter(OrgMembership.user_id == user.id, OrgMembership.org_id == org_id,
+                    OrgMembership.is_active.is_(True))
+            .first()
+        )
+        if not membership:
+            raise _unauthorized("No access to this organization")
+
+    # Set tenant context BEFORE the endpoint body runs any query.
+    set_current_org(org_id)
+
+    roles = (membership.roles if membership and membership.roles else ["employee"])
     return Principal(
-        id=user.id, email=user.email, role=roles[0],
+        id=user.id, email=user.email, org_id=org_id, role=roles[0],
         employee_id=user.employee_id, roles=roles,
+        is_org_wide=membership.is_org_wide if membership else True,
+        scope_office_ids=list(membership.scope_office_ids) if membership else [],
     )
 
 
 def require_roles(*roles: str):
-    """Dependency factory: 403 unless the caller has one of `roles` (admin
-    always passes)."""
-
     def _check(principal: Principal = Depends(get_current_user)) -> Principal:
         if not principal.has_role(*roles):
             raise HTTPException(status_code=403, detail="Insufficient permissions")
         return principal
-
     return _check
 
 
 def ensure_self_or_roles(principal: Principal, employee_id: int, *roles: str) -> None:
-    """In-endpoint guard: allow if the caller IS this employee, or holds a role.
-    (Self-service endpoints — used from Phase 1 onward.)"""
     if principal.employee_id == employee_id or principal.has_role(*roles):
         return
     raise HTTPException(status_code=403, detail="Insufficient permissions")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# CLI — user management & service tokens
-# ─────────────────────────────────────────────────────────────────────────────
+def apply_office_scope(query, principal: Principal, office_id_column):
+    """Restrict a query to the caller's scoped offices (no-op for org-wide/superusers)."""
+    if principal.office_scoped and principal.scope_office_ids:
+        return query.filter(office_id_column.in_(principal.scope_office_ids))
+    return query
+
+
+# ── CLI ──────────────────────────────────────────────────────────────────────
 
 def _cli() -> None:
     import argparse
     import getpass
-
-    from api.database import SessionLocal
+    from api.database import SessionLocal, org_context
+    from api.models import Organization
 
     parser = argparse.ArgumentParser(prog="python -m api.auth")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_user = sub.add_parser("create-user", help="Create a login account")
-    p_user.add_argument("--email", required=True)
-    p_user.add_argument("--password", help="Omit to be prompted securely")
-    p_user.add_argument("--role", choices=ROLES, help="Single role (shorthand for --roles X)")
-    p_user.add_argument("--roles", help="Comma-separated roles, e.g. hr,facilities")
-    p_user.add_argument("--emp-code", help="Link to an employee by emp_code (e.g. EMP0042)")
+    p = sub.add_parser("create-user", help="Create a login + org membership")
+    p.add_argument("--org-id", type=int, required=True)
+    p.add_argument("--email", required=True)
+    p.add_argument("--password")
+    p.add_argument("--roles", help="Comma-separated, e.g. hr,facilities", default="employee")
+    p.add_argument("--emp-code")
 
-    p_svc = sub.add_parser("mint-service-token", help="Long-lived JWT for services (MCP)")
-    p_svc.add_argument("--name", required=True)
-    p_svc.add_argument("--role", choices=ROLES, default="hr")
-    p_svc.add_argument("--days", type=int, default=365)
+    p2 = sub.add_parser("mint-service-token")
+    p2.add_argument("--name", required=True)
+    p2.add_argument("--org-id", type=int, required=True)
+    p2.add_argument("--role", choices=ROLES, default="hr")
+    p2.add_argument("--days", type=int, default=365)
 
     args = parser.parse_args()
-
-    if args.cmd == "create-user":
-        roles = ([r.strip() for r in args.roles.split(",") if r.strip()]
-                 if args.roles else [args.role or "employee"])
-        bad = [r for r in roles if r not in ROLES]
-        if bad:
-            raise SystemExit(f"Unknown role(s) {bad}; valid: {list(ROLES)}")
-        password = args.password or getpass.getpass("Password: ")
-        if len(password) < 8:
-            raise SystemExit("Password must be at least 8 characters")
-        db = SessionLocal()
-        try:
-            if db.query(User).filter(User.email == args.email).first():
-                raise SystemExit(f"User {args.email} already exists")
-            employee_id = None
-            if args.emp_code:
-                emp = db.query(Employee).filter(Employee.emp_code == args.emp_code).first()
-                if not emp:
-                    raise SystemExit(f"No employee with emp_code {args.emp_code}")
-                employee_id = emp.id
-            user = User(
-                email=args.email,
-                password_hash=hash_password(password),
-                role=roles[0],
-                roles=roles,
-                employee_id=employee_id,
-            )
-            db.add(user)
+    db = SessionLocal()
+    try:
+        if args.cmd == "create-user":
+            roles = [r.strip() for r in args.roles.split(",") if r.strip()]
+            bad = [r for r in roles if r not in ROLES]
+            if bad:
+                raise SystemExit(f"Unknown role(s) {bad}; valid: {list(ROLES)}")
+            if not db.get(Organization, args.org_id):
+                raise SystemExit(f"No organization {args.org_id}")
+            pw = args.password or getpass.getpass("Password: ")
+            if len(pw) < 8:
+                raise SystemExit("Password must be at least 8 characters")
+            user = db.query(User).filter(User.email == args.email).first()
+            if not user:
+                emp_id = None
+                if args.emp_code:
+                    with org_context(args.org_id):
+                        emp = db.query(Employee).filter(Employee.emp_code == args.emp_code).first()
+                    if not emp:
+                        raise SystemExit(f"No employee {args.emp_code} in org {args.org_id}")
+                    emp_id = emp.id
+                user = User(email=args.email, password_hash=hash_password(pw),
+                            role=roles[0], roles=roles, employee_id=emp_id)
+                db.add(user)
+                db.flush()
+            if db.query(OrgMembership).filter_by(user_id=user.id, org_id=args.org_id).first():
+                raise SystemExit("User already a member of this org")
+            db.add(OrgMembership(user_id=user.id, org_id=args.org_id, roles=roles))
             db.commit()
-            print(f"Created user {args.email} (roles={roles}, employee_id={employee_id})")
-        finally:
-            db.close()
+            print(f"User {args.email} → org {args.org_id} roles={roles}")
 
-    elif args.cmd == "mint-service-token":
-        token = create_service_token(args.name, args.role, args.days)
-        print(token)
+        elif args.cmd == "mint-service-token":
+            print(create_service_token(args.name, args.role, args.org_id, args.days))
+    finally:
+        db.close()
 
 
 if __name__ == "__main__":

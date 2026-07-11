@@ -22,14 +22,14 @@ from datetime import date, datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy import text
-from api.database import engine, SessionLocal
+from api.database import engine, SessionLocal, set_current_org
 from api.models import (
     Base, Office, Department, Designation, Employee, Team, TeamMember,
     SalaryStructure, PayrollRecord, PayrollRun, AttendanceRecord, LeaveType, LeaveBalance,
     LeaveApplication, Skill, EmployeeSkill, Certification, Project,
     ProjectAssignment, Asset, AssetAssignment, Document,
     EmployeeStatutoryProfile, OnboardingTemplate, OnboardingTemplateItem, User,
-    Vendor, MaintenanceTicket,
+    Vendor, MaintenanceTicket, Organization, OrgMembership,
 )
 from api.auth import hash_password
 from api.crypto import blind_index
@@ -223,6 +223,14 @@ def load_json():
         return json.load(f)
 
 
+def _bulk(db, model, rows, org_id):
+    """Core bulk insert that stamps org_id (Core inserts bypass ORM events)."""
+    for r in rows:
+        r.setdefault("org_id", org_id)
+    if rows:
+        db.execute(model.__table__.insert(), rows)
+
+
 def main():
     print("Dropping and recreating all tables...")
     Base.metadata.drop_all(engine)
@@ -232,6 +240,20 @@ def main():
     db = SessionLocal()
 
     try:
+        # ------------------------------------------------------------------ #
+        # 0. Primary organization — set tenant context so every ORM insert
+        #    below is stamped with org_id automatically. Bulk Core inserts
+        #    (db.execute(insert(), rows)) bypass the event, so those rows carry
+        #    org_id explicitly (ORG1 below).
+        # ------------------------------------------------------------------ #
+        print("Creating primary organization...")
+        org1 = Organization(name="TechCorp India Pvt Ltd", legal_name="TechCorp India Private Limited",
+                            gstin="29ABCDE1234F1Z5", pan="ABCDE1234F", city="Bengaluru", state="Karnataka")
+        db.add(org1)
+        db.flush()
+        ORG1 = org1.id
+        set_current_org(ORG1)
+
         # ------------------------------------------------------------------ #
         # 1. Offices
         # ------------------------------------------------------------------ #
@@ -605,6 +627,7 @@ def main():
                 status = "Paid" if (yr, mo) < (today.year, today.month) else "Pending"
                 pay_date = date(yr, mo, 28) if status == "Paid" else None
                 payroll_records.append({
+                    "org_id": ORG1,
                     "employee_id": emp.id,
                     "payroll_month": mo,
                     "payroll_year": yr,
@@ -630,7 +653,7 @@ def main():
                     "payment_date": pay_date,
                 })
 
-        db.execute(PayrollRecord.__table__.insert(), payroll_records)
+        _bulk(db, PayrollRecord, payroll_records, ORG1)
         db.flush()
         print(f"  {len(payroll_records)} payroll records")
 
@@ -701,12 +724,12 @@ def main():
                     })
 
             if len(attendance_rows) > 50000:
-                db.execute(AttendanceRecord.__table__.insert(), attendance_rows)
+                _bulk(db, AttendanceRecord, attendance_rows, ORG1)
                 db.flush()
                 attendance_rows = []
 
         if attendance_rows:
-            db.execute(AttendanceRecord.__table__.insert(), attendance_rows)
+            _bulk(db, AttendanceRecord, attendance_rows, ORG1)
             db.flush()
         total_att = db.query(AttendanceRecord).count()
         print(f"  {total_att} attendance records")
@@ -733,7 +756,7 @@ def main():
                         "pending": 0,
                         "balance": balance,
                     })
-        db.execute(LeaveBalance.__table__.insert(), lb_rows)
+        _bulk(db, LeaveBalance, lb_rows, ORG1)
         db.flush()
         print(f"  {len(lb_rows)} leave balance records")
 
@@ -764,7 +787,7 @@ def main():
                     "approved_at": datetime.now() if status in ("Approved","Rejected") else None,
                     "rejection_reason": "Insufficient leave balance" if status == "Rejected" else None,
                 })
-        db.execute(LeaveApplication.__table__.insert(), la_rows)
+        _bulk(db, LeaveApplication, la_rows, ORG1)
         db.flush()
         print(f"  {len(la_rows)} leave applications")
 
@@ -793,7 +816,7 @@ def main():
                     "proficiency": random.choice(["Beginner","Intermediate","Intermediate","Advanced","Expert"]),
                     "years_exp": round(random.uniform(0.5, 8), 1),
                 })
-        db.execute(EmployeeSkill.__table__.insert(), es_rows)
+        _bulk(db, EmployeeSkill, es_rows, ORG1)
         db.flush()
         print(f"  {len(es_rows)} employee skills")
 
@@ -829,7 +852,7 @@ def main():
                     else date(issue.year + 3, issue.month, issue.day),
                     "is_verified": random.choice([True, False]),
                 })
-        db.execute(Certification.__table__.insert(), cert_rows)
+        _bulk(db, Certification, cert_rows, ORG1)
         db.flush()
         print(f"  {len(cert_rows)} certifications")
 
@@ -859,7 +882,7 @@ def main():
                     "end_date": proj.end_date,
                     "is_billable": proj.project_type == "Client",
                 })
-        db.execute(ProjectAssignment.__table__.insert(), pa_rows)
+        _bulk(db, ProjectAssignment, pa_rows, ORG1)
         db.flush()
         print(f"  {len(pa_rows)} project assignments")
 
@@ -911,7 +934,7 @@ def main():
             })
 
         # Bulk insert assets
-        db.execute(Asset.__table__.insert(), asset_rows)
+        _bulk(db, Asset, asset_rows, ORG1)
         db.flush()
 
         # Now do asset assignments (asset id = row index + 1 from db)
@@ -935,7 +958,7 @@ def main():
                     "assigned_date": emp.date_joined,
                     "condition_at_assign": "New",
                 })
-        db.execute(AssetAssignment.__table__.insert(), aa_final)
+        _bulk(db, AssetAssignment, aa_final, ORG1)
         db.flush()
 
         # Spare/unassigned pool so Facilities has assets to assign, plus a few
@@ -956,7 +979,7 @@ def main():
                 "warranty_till": date.today() + timedelta(days=random.randint(30, 900)),
                 "status": random.choices(["Available", "Repair", "Retired"], weights=[75, 15, 10])[0],
             })
-        db.execute(Asset.__table__.insert(), spare_rows)
+        _bulk(db, Asset, spare_rows, ORG1)
         db.flush()
         print(f"  {len(asset_rows) + len(spare_rows)} assets, {len(aa_final)} assignments")
 
@@ -1157,20 +1180,71 @@ def main():
         # ------------------------------------------------------------------ #
         # 21. Dev logins (NEVER seed these in a production deployment)
         # ------------------------------------------------------------------ #
-        print("Creating dev users...")
+        print("Creating dev users + memberships...")
         demo_emp = next((e for e in employees if e.emp_code == "EMP0042"), employees[0])
-        # hr@ holds two roles to exercise the multi-workspace switcher; pay@ is a
-        # dedicated payroll user; emp@ is self-service only.
-        for email, roles, emp_id, pw in [
-            ("admin@test.local", ["admin"], None, "adminpass123"),
-            ("hr@test.local", ["hr", "facilities"], None, "hrpass12345"),
-            ("pay@test.local", ["payroll_admin"], None, "paypass12345"),
-            ("emp@test.local", ["employee"], demo_emp.id, "emppass12345"),
-        ]:
-            db.add(User(email=email, password_hash=hash_password(pw),
-                        role=roles[0], roles=roles, employee_id=emp_id))
+        pune_office = offices_map.get("Pune")
+
+        def make_user(email, pw, emp_id=None):
+            u = User(email=email, password_hash=hash_password(pw), role="employee",
+                     roles=["employee"], employee_id=emp_id)
+            db.add(u)
+            db.flush()
+            return u
+
+        def add_member(user, org_id, roles, office_ids=None):
+            db.add(OrgMembership(
+                user_id=user.id, org_id=org_id, roles=roles,
+                is_org_wide=office_ids is None, scope_office_ids=office_ids or [],
+            ))
+
+        owner = make_user("owner@test.local", "ownerpass123")     # super admin of BOTH orgs
+        admin = make_user("admin@test.local", "adminpass123")
+        hr = make_user("hr@test.local", "hrpass12345")
+        pay = make_user("pay@test.local", "paypass12345")
+        emp = make_user("emp@test.local", "emppass12345", demo_emp.id)
+        hr_pune = make_user("hrpune@test.local", "punepass123")   # office-scoped demo
+
+        add_member(owner, ORG1, ["super_admin"])
+        add_member(admin, ORG1, ["super_admin"])
+        add_member(hr, ORG1, ["hr", "facilities"])
+        add_member(pay, ORG1, ["payroll_admin"])
+        add_member(emp, ORG1, ["employee"])
+        if pune_office:
+            add_member(hr_pune, ORG1, ["hr"], office_ids=[pune_office.id])
         db.flush()
-        print(f"  4 dev users (emp@test.local → {demo_emp.emp_code})")
+        print(f"  6 dev users (emp@test.local → {demo_emp.emp_code}; hrpune@ scoped to Pune)")
+
+        # ------------------------------------------------------------------ #
+        # 22. Second organization (group company) — minimal, to demo the org
+        #     switcher for owner@test.local. Its data must never appear in ORG1.
+        # ------------------------------------------------------------------ #
+        print("Creating second organization...")
+        org2 = Organization(name="Acme Labs Pvt Ltd", legal_name="Acme Labs Private Limited",
+                            gstin="27AABCA5678K1Z9", pan="AABCA5678K", city="Mumbai", state="Maharashtra")
+        db.add(org2)
+        db.flush()
+        ORG2 = org2.id
+        set_current_org(ORG2)
+        o2_office = Office(name="Acme Mumbai HQ", city="Mumbai", country="India")
+        db.add(o2_office)
+        o2_dept = Department(name="Engineering", code="ENG")
+        o2_desig = Designation(title="Engineer", level_band="L4")
+        db.add_all([o2_dept, o2_desig])
+        db.flush()
+        for i in range(12):
+            g = random.choice(["Male", "Female"])
+            fn = random.choice(MALE_FIRST if g == "Male" else FEMALE_FIRST)
+            db.add(Employee(
+                emp_code=f"ACM{i + 1:03d}", first_name=fn, last_name=random.choice(LAST_NAMES),
+                gender=g, date_of_birth=date(1990, 1, 1), office_email=f"acm{i+1}@acme.in",
+                date_joined=date(2024, 1, 1), department_id=o2_dept.id,
+                designation_id=o2_desig.id, office_id=o2_office.id,
+            ))
+        db.flush()
+        add_member(owner, ORG2, ["super_admin"])  # same owner, second org
+        db.flush()
+        set_current_org(ORG1)  # restore for the summary counts below
+        print(f"  Acme Labs: 1 office, 12 employees; owner@ is super_admin of both orgs")
 
         # ------------------------------------------------------------------ #
         # Commit everything

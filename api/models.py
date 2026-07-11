@@ -5,7 +5,7 @@ from sqlalchemy import (
     ForeignKey, UniqueConstraint, Index, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import relationship, Mapped, mapped_column
+from sqlalchemy.orm import relationship, Mapped, mapped_column, declared_attr
 from api.database import Base
 from api.crypto import EncryptedString
 
@@ -13,11 +13,64 @@ from api.crypto import EncryptedString
 PortableJSON = JSON().with_variant(JSONB(), "postgresql")
 
 
-class Office(Base):
+# ─────────────────────────────────────────────────────────────────────────────
+# Multi-tenancy — every business row belongs to exactly one Organization.
+# Isolation is enforced globally in api/database.py (read filter + write stamp),
+# so models only need to declare that they are org-scoped via this mixin.
+# ─────────────────────────────────────────────────────────────────────────────
+
+class OrgScoped:
+    """Mixin marking a model as tenant-scoped. Adds an indexed org_id FK."""
+
+    @declared_attr
+    def org_id(cls) -> Mapped[int]:
+        return mapped_column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+
+
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    legal_name: Mapped[Optional[str]] = mapped_column(String(250))
+    gstin: Mapped[Optional[str]] = mapped_column(String(15))
+    pan: Mapped[Optional[str]] = mapped_column(String(10))
+    cin: Mapped[Optional[str]] = mapped_column(String(21))
+    address: Mapped[Optional[str]] = mapped_column(Text)
+    city: Mapped[Optional[str]] = mapped_column(String(100))
+    state: Mapped[Optional[str]] = mapped_column(String(100))
+    pincode: Mapped[Optional[str]] = mapped_column(String(10))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+
+class OrgMembership(Base):
+    """A user's membership of one organization: their role(s) and data scope
+    THERE. The same user may be super_admin in one org and hr in another.
+    Not OrgScoped — it is the mapping that defines scoping."""
+
+    __tablename__ = "org_memberships"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    org_id: Mapped[int] = mapped_column(Integer, ForeignKey("organizations.id"), nullable=False)
+    roles: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=list)
+    # Office/location scope: org-wide, or limited to scope_office_ids.
+    is_org_wide: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    scope_office_ids: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    organization: Mapped["Organization"] = relationship("Organization")
+
+    __table_args__ = (UniqueConstraint("user_id", "org_id", name="uq_membership_user_org"),)
+
+
+class Office(OrgScoped, Base):
     __tablename__ = "offices"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     country: Mapped[str] = mapped_column(String(100), nullable=False, default="India")
     address: Mapped[Optional[str]] = mapped_column(Text)
@@ -28,12 +81,12 @@ class Office(Base):
     employees: Mapped[List["Employee"]] = relationship("Employee", back_populates="office")
 
 
-class Department(Base):
+class Department(OrgScoped, Base):
     __tablename__ = "departments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
-    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    code: Mapped[str] = mapped_column(String(20), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     head_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("employees.id", use_alter=True, name="fk_dept_head"), nullable=True
@@ -54,11 +107,11 @@ class Department(Base):
     designations: Mapped[List["Designation"]] = relationship("Designation", back_populates="department")
 
 
-class Designation(Base):
+class Designation(OrgScoped, Base):
     __tablename__ = "designations"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    title: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
     level_band: Mapped[str] = mapped_column(String(5), nullable=False)
     department_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("departments.id"), nullable=True
@@ -69,18 +122,18 @@ class Designation(Base):
     employees: Mapped[List["Employee"]] = relationship("Employee", back_populates="designation")
 
 
-class Employee(Base):
+class Employee(OrgScoped, Base):
     __tablename__ = "employees"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    emp_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    emp_code: Mapped[str] = mapped_column(String(20), nullable=False)
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     middle_name: Mapped[Optional[str]] = mapped_column(String(100))
     gender: Mapped[str] = mapped_column(String(20), nullable=False)
     date_of_birth: Mapped[date] = mapped_column(Date, nullable=False)
-    personal_email: Mapped[Optional[str]] = mapped_column(String(200), unique=True)
-    office_email: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    personal_email: Mapped[Optional[str]] = mapped_column(String(200))
+    office_email: Mapped[str] = mapped_column(String(200), nullable=False)
     phone_personal: Mapped[Optional[str]] = mapped_column(String(20))
     phone_office: Mapped[Optional[str]] = mapped_column(String(20))
     emergency_contact_name: Mapped[Optional[str]] = mapped_column(String(150))
@@ -139,6 +192,9 @@ class Employee(Base):
     documents: Mapped[List["Document"]] = relationship("Document", back_populates="employee")
 
     __table_args__ = (
+        # Natural keys are unique PER ORGANIZATION (two orgs may both use EMP0001).
+        UniqueConstraint("org_id", "emp_code", name="uq_emp_org_code"),
+        UniqueConstraint("org_id", "office_email", name="uq_emp_org_email"),
         Index("ix_emp_dept", "department_id"),
         Index("ix_emp_office", "office_id"),
         Index("ix_emp_manager", "manager_id"),
@@ -146,12 +202,12 @@ class Employee(Base):
     )
 
 
-class Team(Base):
+class Team(OrgScoped, Base):
     __tablename__ = "teams"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
-    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    code: Mapped[str] = mapped_column(String(20), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     department_id: Mapped[int] = mapped_column(Integer, ForeignKey("departments.id"), nullable=False)
     product_type: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -164,7 +220,7 @@ class Team(Base):
     members: Mapped[List["TeamMember"]] = relationship("TeamMember", back_populates="team")
 
 
-class TeamMember(Base):
+class TeamMember(OrgScoped, Base):
     __tablename__ = "team_members"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -180,7 +236,7 @@ class TeamMember(Base):
     __table_args__ = (UniqueConstraint("team_id", "employee_id", name="uq_team_employee"),)
 
 
-class SalaryStructure(Base):
+class SalaryStructure(OrgScoped, Base):
     __tablename__ = "salary_structures"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -207,7 +263,7 @@ class SalaryStructure(Base):
     employee: Mapped["Employee"] = relationship("Employee", back_populates="salary_structure")
 
 
-class PayrollRun(Base):
+class PayrollRun(OrgScoped, Base):
     """A monthly payroll cycle. Records belong to a run; a finalized run is
     immutable (Draft → Review → Finalized → Paid)."""
 
@@ -232,7 +288,7 @@ class PayrollRun(Base):
     __table_args__ = (UniqueConstraint("payroll_month", "payroll_year", name="uq_payroll_run_period"),)
 
 
-class PayrollRecord(Base):
+class PayrollRecord(OrgScoped, Base):
     __tablename__ = "payroll_records"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -271,7 +327,7 @@ class PayrollRecord(Base):
     )
 
 
-class AttendanceRecord(Base):
+class AttendanceRecord(OrgScoped, Base):
     __tablename__ = "attendance_records"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -292,11 +348,11 @@ class AttendanceRecord(Base):
     )
 
 
-class LeaveType(Base):
+class LeaveType(OrgScoped, Base):
     __tablename__ = "leave_types"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(10), nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     days_per_year: Mapped[int] = mapped_column(Integer, nullable=False)
     is_paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -308,7 +364,7 @@ class LeaveType(Base):
     applications: Mapped[List["LeaveApplication"]] = relationship("LeaveApplication", back_populates="leave_type")
 
 
-class LeaveBalance(Base):
+class LeaveBalance(OrgScoped, Base):
     __tablename__ = "leave_balances"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -326,7 +382,7 @@ class LeaveBalance(Base):
     __table_args__ = (UniqueConstraint("employee_id", "leave_type_id", "year", name="uq_leave_balance"),)
 
 
-class LeaveApplication(Base):
+class LeaveApplication(OrgScoped, Base):
     __tablename__ = "leave_applications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -354,17 +410,17 @@ class LeaveApplication(Base):
     )
 
 
-class Skill(Base):
+class Skill(OrgScoped, Base):
     __tablename__ = "skills"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
     category: Mapped[str] = mapped_column(String(50), nullable=False)
 
     employee_skills: Mapped[List["EmployeeSkill"]] = relationship("EmployeeSkill", back_populates="skill")
 
 
-class EmployeeSkill(Base):
+class EmployeeSkill(OrgScoped, Base):
     __tablename__ = "employee_skills"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -379,7 +435,7 @@ class EmployeeSkill(Base):
     __table_args__ = (UniqueConstraint("employee_id", "skill_id", name="uq_emp_skill"),)
 
 
-class Certification(Base):
+class Certification(OrgScoped, Base):
     __tablename__ = "certifications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -394,12 +450,12 @@ class Certification(Base):
     employee: Mapped["Employee"] = relationship("Employee", back_populates="certifications")
 
 
-class Project(Base):
+class Project(OrgScoped, Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(20), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     department_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("departments.id"), nullable=True)
     client_name: Mapped[Optional[str]] = mapped_column(String(200))
@@ -414,7 +470,7 @@ class Project(Base):
     assignments: Mapped[List["ProjectAssignment"]] = relationship("ProjectAssignment", back_populates="project")
 
 
-class ProjectAssignment(Base):
+class ProjectAssignment(OrgScoped, Base):
     __tablename__ = "project_assignments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -432,15 +488,15 @@ class ProjectAssignment(Base):
     __table_args__ = (UniqueConstraint("project_id", "employee_id", name="uq_project_employee"),)
 
 
-class Asset(Base):
+class Asset(OrgScoped, Base):
     __tablename__ = "assets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    asset_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    asset_code: Mapped[str] = mapped_column(String(20), nullable=False)
     asset_type: Mapped[str] = mapped_column(String(50), nullable=False)
     brand: Mapped[Optional[str]] = mapped_column(String(100))
     model: Mapped[Optional[str]] = mapped_column(String(100))
-    serial_number: Mapped[Optional[str]] = mapped_column(String(100), unique=True)
+    serial_number: Mapped[Optional[str]] = mapped_column(String(100))
     purchase_date: Mapped[Optional[date]] = mapped_column(Date)
     warranty_till: Mapped[Optional[date]] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="Available")  # Available|Assigned|Repair|Retired
@@ -452,7 +508,7 @@ class Asset(Base):
         return next((a for a in self.assignments if a.returned_date is None), None)
 
 
-class AssetAssignment(Base):
+class AssetAssignment(OrgScoped, Base):
     __tablename__ = "asset_assignments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -471,7 +527,7 @@ class AssetAssignment(Base):
 # Facilities / Admin domain (maintenance, vendors, AMCs)
 # ─────────────────────────────────────────────────────────────────────────────
 
-class Vendor(Base):
+class Vendor(OrgScoped, Base):
     """A facilities vendor/supplier, with an optional AMC (annual maintenance
     contract) whose renewal date drives expiry alerts."""
 
@@ -492,13 +548,13 @@ class Vendor(Base):
     tickets: Mapped[List["MaintenanceTicket"]] = relationship("MaintenanceTicket", back_populates="vendor")
 
 
-class MaintenanceTicket(Base):
+class MaintenanceTicket(OrgScoped, Base):
     """A facilities maintenance request, tracked across a kanban workflow."""
 
     __tablename__ = "maintenance_tickets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ticket_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    ticket_code: Mapped[str] = mapped_column(String(20), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     category: Mapped[str] = mapped_column(String(50), nullable=False)  # Electrical, Plumbing, HVAC, IT, Furniture…
@@ -522,7 +578,7 @@ class MaintenanceTicket(Base):
     )
 
 
-class Document(Base):
+class Document(OrgScoped, Base):
     """Employee document vault entry. The file itself lives in object storage
     (api/storage.py) under `storage_key`; it is only reachable through a
     short-lived presigned URL issued after an RBAC check."""
@@ -568,14 +624,14 @@ class Document(Base):
 # Onboarding checklists (Phase 1)
 # ─────────────────────────────────────────────────────────────────────────────
 
-class OnboardingTemplate(Base):
+class OnboardingTemplate(OrgScoped, Base):
     """Reusable checklist blueprint. The template flagged is_default is
     instantiated automatically whenever a new employee is created."""
 
     __tablename__ = "onboarding_templates"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -587,7 +643,7 @@ class OnboardingTemplate(Base):
     )
 
 
-class OnboardingTemplateItem(Base):
+class OnboardingTemplateItem(OrgScoped, Base):
     __tablename__ = "onboarding_template_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -605,7 +661,7 @@ class OnboardingTemplateItem(Base):
     template: Mapped["OnboardingTemplate"] = relationship("OnboardingTemplate", back_populates="items")
 
 
-class OnboardingChecklist(Base):
+class OnboardingChecklist(OrgScoped, Base):
     __tablename__ = "onboarding_checklists"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -624,7 +680,7 @@ class OnboardingChecklist(Base):
     )
 
 
-class OnboardingTask(Base):
+class OnboardingTask(OrgScoped, Base):
     __tablename__ = "onboarding_tasks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -650,9 +706,11 @@ class OnboardingTask(Base):
 # Auth, audit & statutory PII (Phase 0 — production hardening)
 # ─────────────────────────────────────────────────────────────────────────────
 
-# admin = system superuser (passes every check). hr / payroll_admin / facilities
-# are operational teams, each mapping to a UI workspace. employee = self-service.
-ROLES = ("admin", "hr", "payroll_admin", "facilities", "employee")
+# super_admin = organization owner (passes every check within the org, manages
+# users). hr / payroll_admin / facilities are operational teams → UI workspaces.
+# employee = self-service. "admin" kept as a legacy alias for super_admin.
+ROLES = ("super_admin", "admin", "hr", "payroll_admin", "facilities", "employee")
+SUPERUSER_ROLES = ("super_admin", "admin")
 
 
 class User(Base):
@@ -699,6 +757,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
     actor_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     actor_email: Mapped[Optional[str]] = mapped_column(String(200))  # denormalized: survives user deletion
     action: Mapped[str] = mapped_column(String(50), nullable=False)  # create|update|delete|read_sensitive|login|login_failed
@@ -716,7 +775,7 @@ class AuditLog(Base):
     )
 
 
-class EmployeeStatutoryProfile(Base):
+class EmployeeStatutoryProfile(OrgScoped, Base):
     """Indian statutory identifiers — every number is AES-256-GCM encrypted at
     the column level; *_last4 exist for display, *_index for exact-match lookup
     (HMAC blind index). IFSC stays plaintext (public branch identifier)."""
@@ -753,7 +812,7 @@ class EmployeeStatutoryProfile(Base):
     employee: Mapped["Employee"] = relationship("Employee")
 
 
-class ConsentRecord(Base):
+class ConsentRecord(OrgScoped, Base):
     """DPDP consent trail: what processing purpose each employee agreed to, when,
     and whether it was withdrawn."""
 
@@ -775,7 +834,7 @@ class ConsentRecord(Base):
 # AI Chat persistence (ChatGPT/Claude-style threads + messages)
 # ─────────────────────────────────────────────────────────────────────────────
 
-class ChatThread(Base):
+class ChatThread(OrgScoped, Base):
     __tablename__ = "chat_threads"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -797,7 +856,7 @@ class ChatThread(Base):
     )
 
 
-class ChatMessage(Base):
+class ChatMessage(OrgScoped, Base):
     __tablename__ = "chat_messages"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -810,3 +869,40 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
 
     thread: Mapped["ChatThread"] = relationship("ChatThread", back_populates="messages")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tenant-isolation engine — wired once, applies to every ORM query/insert.
+#   • do_orm_execute: adds `org_id == current_org` to SELECTs on OrgScoped models
+#   • before_flush:   stamps org_id on new OrgScoped rows from the request's org
+# Bulk Core inserts (db.execute(insert(), rows)) bypass these — the seeder sets
+# org_id explicitly. When no org context is set (CLI/seed/public routes), no
+# filter is applied.
+# ─────────────────────────────────────────────────────────────────────────────
+from sqlalchemy import event as _event  # noqa: E402
+from sqlalchemy.orm import Session as _Session, with_loader_criteria as _wlc  # noqa: E402
+from api.database import current_org as _current_org  # noqa: E402
+
+
+@_event.listens_for(_Session, "do_orm_execute")
+def _tenant_read_filter(state):
+    if not state.is_select:
+        return
+    if state.execution_options.get("skip_org_filter"):
+        return
+    org_id = _current_org.get()
+    if org_id is None:
+        return
+    state.statement = state.statement.options(
+        _wlc(OrgScoped, lambda cls: cls.org_id == org_id, include_aliases=True)
+    )
+
+
+@_event.listens_for(_Session, "before_flush")
+def _tenant_write_stamp(session, flush_context, instances):
+    org_id = _current_org.get()
+    if org_id is None:
+        return
+    for obj in session.new:
+        if isinstance(obj, OrgScoped) and getattr(obj, "org_id", None) is None:
+            obj.org_id = org_id

@@ -19,10 +19,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.auth import hash_password
-from api.database import Base, SessionLocal, engine
+from api.database import Base, SessionLocal, engine, set_current_org
 from api.main import app
 from api.models import (
-    Department, Designation, Employee, Office, SalaryStructure, User,
+    Department, Designation, Employee, Office, Organization, OrgMembership,
+    SalaryStructure, User,
 )
 
 Base.metadata.create_all(engine)
@@ -37,7 +38,14 @@ def db():
 
 @pytest.fixture(scope="session")
 def seed(db):
-    """Minimal org: one office/dept/designation, two employees, one salary."""
+    """One organization, one office/dept/designation, two employees, one salary,
+    and a user + membership per role. Sets tenant context so ORM inserts stamp
+    org_id (the same mechanism the app uses at request time)."""
+    org = Organization(name="Test Org")
+    db.add(org)
+    db.flush()
+    set_current_org(org.id)  # stamp all org-scoped inserts below
+
     office = Office(name="Test Office", city="Pune")
     dept = Department(name="Test Dept", code="TST")
     desig = Designation(title="Engineer", level_band="L3")
@@ -65,17 +73,20 @@ def seed(db):
     ))
 
     users = {}
-    for email, role, emp_id in [
-        ("admin@t.in", "admin", None),
-        ("hr@t.in", "hr", None),
-        ("pay@t.in", "payroll_admin", None),
-        ("emp@t.in", "employee", emp2.id),
+    for key, email, roles, emp_id in [
+        ("admin", "admin@t.in", ["super_admin"], None),
+        ("hr", "hr@t.in", ["hr"], None),
+        ("payroll_admin", "pay@t.in", ["payroll_admin"], None),
+        ("employee", "emp@t.in", ["employee"], emp2.id),
     ]:
-        u = User(email=email, password_hash=hash_password("pw12345678"), role=role, employee_id=emp_id)
+        u = User(email=email, password_hash=hash_password("pw12345678"),
+                 role=roles[0], roles=roles, employee_id=emp_id)
         db.add(u)
-        users[role] = u
+        db.flush()
+        db.add(OrgMembership(user_id=u.id, org_id=org.id, roles=roles))
+        users[key] = u
     db.commit()
-    return {"office": office, "dept": dept, "desig": desig,
+    return {"org": org, "office": office, "dept": dept, "desig": desig,
             "emp1": emp1, "emp2": emp2, "users": users}
 
 

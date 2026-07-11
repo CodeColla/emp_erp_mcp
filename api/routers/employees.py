@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
 
 from api.audit import log_action
-from api.auth import Principal, require_roles
+from api.auth import Principal, apply_office_scope, get_current_user, require_roles
 from api.database import get_db
 from api.models import (
     Employee, AttendanceRecord, PayrollRecord, LeaveApplication,
@@ -48,6 +48,7 @@ def list_employees(
     gender: Optional[str] = None,
     search: Optional[str] = None,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
 ):
     q = (
         db.query(Employee)
@@ -57,6 +58,7 @@ def list_employees(
             joinedload(Employee.office),
         )
     )
+    q = apply_office_scope(q, principal, Employee.office_id)  # office-scoped users see only their offices
     if dept_id:
         q = q.filter(Employee.department_id == dept_id)
     if office_id:
@@ -86,8 +88,16 @@ def list_employees(
 
 
 @router.get("/{emp_id}", response_model=EmployeeResponse)
-def get_employee(emp_id: int, db: Session = Depends(get_db)):
-    return EmployeeResponse.model_validate(_load_employee(emp_id, db))
+def get_employee(
+    emp_id: int,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
+):
+    emp = _load_employee(emp_id, db)
+    # Office-scoped users cannot open an employee outside their offices.
+    if principal.office_scoped and emp.office_id not in principal.scope_office_ids:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    return EmployeeResponse.model_validate(emp)
 
 
 @router.post("/", response_model=EmployeeResponse, status_code=201)

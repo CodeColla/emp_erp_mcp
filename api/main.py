@@ -3,14 +3,14 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.auth import get_current_user
+from api.auth import decode_token, get_current_user
 from api.config import settings
-from api.database import Base, engine
+from api.database import Base, engine, set_current_org
 from api import models  # noqa: F401 — ensure all models are registered
 from api.routers import (
     ai, analytics, attendance, auth, dashboard, departments, designations,
-    documents, employees, facilities, leaves, offices, onboarding, payroll,
-    reports, statutory, teams,
+    documents, employees, facilities, leaves, offices, onboarding, org_admin,
+    payroll, reports, statutory, teams,
 )
 
 
@@ -28,6 +28,29 @@ async def lifespan(app: FastAPI):
     yield
 
 
+class TenantContextMiddleware:
+    """Raw ASGI middleware: set the request's org context from the bearer token
+    BEFORE the route runs. Must be raw ASGI (not BaseHTTPMiddleware) so the
+    ContextVar set here propagates into sync endpoints dispatched to the
+    threadpool — that propagation drives tenant isolation (api/models.py)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        set_current_org(None)
+        headers = dict(scope.get("headers") or [])
+        auth = headers.get(b"authorization", b"").decode()
+        if auth.lower().startswith("bearer "):
+            try:
+                set_current_org(decode_token(auth[7:]).get("org_id"))
+            except Exception:
+                set_current_org(None)
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(
     title="TechCorp ERP API",
     description="Employee Management ERP backend",
@@ -35,6 +58,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Order matters: CORS added last = outermost. Tenant context runs inside CORS
+# but outside routing, in the request's own task.
+app.add_middleware(TenantContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -51,7 +77,7 @@ app.include_router(auth.router, prefix="/api")
 _PROTECTED = [
     offices, departments, designations, employees, teams, payroll,
     attendance, leaves, dashboard, reports, analytics, ai, statutory,
-    documents, onboarding, facilities,
+    documents, onboarding, facilities, org_admin,
 ]
 for module in _PROTECTED:
     app.include_router(

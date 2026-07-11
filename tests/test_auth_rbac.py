@@ -2,14 +2,16 @@
 must provably be unable to read anyone's compensation or PII."""
 
 
-def test_multi_role_user_passes_all_held_roles(client, seed, db):
-    """A user holding several roles satisfies checks for each; /me returns them."""
+def test_multi_role_membership_passes_all_held_roles(client, seed, db):
+    """A membership with several roles satisfies checks for each; /me returns them."""
     from api.auth import hash_password
-    from api.models import User
+    from api.models import OrgMembership, User
 
     u = User(email="multi@t.in", password_hash=hash_password("pw12345678"),
              role="hr", roles=["hr", "facilities"])
     db.add(u)
+    db.flush()
+    db.add(OrgMembership(user_id=u.id, org_id=seed["org"].id, roles=["hr", "facilities"]))
     db.commit()
     token = client.post("/api/auth/login", data={"username": "multi@t.in", "password": "pw12345678"}).json()
     assert set(token["roles"]) == {"hr", "facilities"}
@@ -18,6 +20,26 @@ def test_multi_role_user_passes_all_held_roles(client, seed, db):
     assert set(me["roles"]) == {"hr", "facilities"}
     # holds hr → can reach an hr-gated surface
     assert client.get("/api/documents/queue", headers=hdr).status_code == 200
+
+
+def test_tenant_isolation_hides_other_orgs(client, seed, db):
+    """A user in a different org sees none of this org's employees."""
+    from api.auth import hash_password
+    from api.models import Organization, OrgMembership, User
+
+    other = Organization(name="Other Org")
+    db.add(other)
+    db.flush()
+    u = User(email="other@t.in", password_hash=hash_password("pw12345678"),
+             role="super_admin", roles=["super_admin"])
+    db.add(u)
+    db.flush()
+    db.add(OrgMembership(user_id=u.id, org_id=other.id, roles=["super_admin"]))
+    db.commit()
+    token = client.post("/api/auth/login", data={"username": "other@t.in", "password": "pw12345678"}).json()
+    hdr = {"Authorization": f"Bearer {token['access_token']}"}
+    listing = client.get("/api/employees/", headers=hdr).json()
+    assert listing["total"] == 0  # cannot see seed org's employees
 
 
 def test_unauthenticated_is_denied_everywhere(client):
@@ -29,12 +51,14 @@ def test_unauthenticated_is_denied_everywhere(client):
         assert client.get(path).status_code == 401, path
 
 
-def test_wrong_password_rejected_and_audited(client, seed, db, tokens):
-    r = client.post("/api/auth/login", data={"username": "hr@t.in", "password": "wrong"})
-    assert r.status_code == 401
-    r = client.get("/api/auth/audit-logs?action=login_failed", headers=tokens["admin"])
+def test_wrong_password_rejected_and_logins_audited(client, seed, db, tokens):
+    # wrong password is rejected
+    assert client.post("/api/auth/login", data={"username": "hr@t.in", "password": "wrong"}).status_code == 401
+    # successful logins ARE org-scoped audit entries (login_failed has no org,
+    # so by design it does not appear in an organization's audit view)
+    r = client.get("/api/auth/audit-logs?action=login", headers=tokens["admin"])
     assert r.status_code == 200
-    assert any(log["entity_id"] == "hr@t.in" for log in r.json())
+    assert any(log["action"] == "login" for log in r.json())
 
 
 def test_employee_denied_compensation_surfaces(client, seed, tokens):
