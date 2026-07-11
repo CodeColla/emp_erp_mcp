@@ -26,11 +26,11 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+    <div className="bg-surface rounded-card shadow-sm border border-line overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider">
+            <tr className="bg-surface-2 text-left text-xs text-muted uppercase tracking-wider">
               <th className="px-4 py-3">Type</th>
               <th className="px-4 py-3">File</th>
               <th className="px-4 py-3">Size</th>
@@ -40,18 +40,18 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-line-2">
             {docs.map((d) => {
               const canDelete = isHR || (user?.employee_id === d.employee_id && d.status === "Pending");
               return (
-                <tr key={d.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-700">
+                <tr key={d.id} className="hover:bg-surface-2">
+                  <td className="px-4 py-3 font-medium text-ink">
                     {DOC_TYPE_LABELS[d.doc_type] ?? d.doc_type}
                   </td>
-                  <td className="px-4 py-3 text-slate-600 max-w-[200px] truncate">{d.original_filename ?? "—"}</td>
-                  <td className="px-4 py-3 text-slate-500">{sizeLabel(d.size_bytes)}</td>
-                  <td className="px-4 py-3 text-slate-500">{formatDate(d.uploaded_at)}</td>
-                  <td className="px-4 py-3 text-slate-500">{formatDate(d.expiry_date)}</td>
+                  <td className="px-4 py-3 text-muted max-w-[200px] truncate">{d.original_filename ?? "—"}</td>
+                  <td className="px-4 py-3 text-muted">{sizeLabel(d.size_bytes)}</td>
+                  <td className="px-4 py-3 text-muted">{formatDate(d.uploaded_at)}</td>
+                  <td className="px-4 py-3 text-muted">{formatDate(d.expiry_date)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={d.status} />
                     {d.status === "Rejected" && d.rejection_reason && (
@@ -64,7 +64,7 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
                         <button
                           onClick={() => setPreviewDoc(d)}
                           title="Preview"
-                          className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                          className="p-2 rounded-lg text-faint hover:bg-primary-tint hover:text-primary transition-colors"
                         >
                           <Eye size={15} />
                         </button>
@@ -73,7 +73,7 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
                         <button
                           onClick={() => downloadDocument(d.id)}
                           title="Download"
-                          className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                          className="p-2 rounded-lg text-faint hover:bg-primary-tint hover:text-primary transition-colors"
                         >
                           <Download size={15} />
                         </button>
@@ -82,7 +82,7 @@ export default function DocumentList({ docs }: { docs: EmployeeDocument[] }) {
                         <button
                           onClick={() => del.mutate(d.id)}
                           title="Delete"
-                          className="p-2 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                          className="p-2 rounded-lg text-faint hover:bg-red-50 hover:text-red-600 transition-colors"
                         >
                           <Trash2 size={15} />
                         </button>

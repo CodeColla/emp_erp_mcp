@@ -39,11 +39,11 @@ export default function DocumentsQueuePage() {
         ) : !queue?.length ? (
           <EmptyState message="Queue is clear — no documents waiting for verification." />
         ) : (
-          <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+          <div className="bg-surface rounded-card shadow-sm border border-line overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider">
+                  <tr className="bg-surface-2 text-left text-xs text-muted uppercase tracking-wider">
                     <th className="px-4 py-3">Employee</th>
                     <th className="px-4 py-3">Type</th>
                     <th className="px-4 py-3">File</th>
@@ -51,24 +51,24 @@ export default function DocumentsQueuePage() {
                     <th className="px-4 py-3 text-right">Review</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line-2">
                   {queue.map((d) => (
-                    <tr key={d.id} className="hover:bg-slate-50">
+                    <tr key={d.id} className="hover:bg-surface-2">
                       <td className="px-4 py-3">
-                        <Link to={`/hr/employees/${d.employee_id}`} className="font-medium text-blue-600 hover:underline">
+                        <Link to={`/hr/employees/${d.employee_id}`} className="font-medium text-primary hover:underline">
                           {d.employee_name}
                         </Link>
-                        <span className="text-xs text-slate-400 ml-2">{d.emp_code}</span>
+                        <span className="text-xs text-faint ml-2">{d.emp_code}</span>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{DOC_TYPE_LABELS[d.doc_type] ?? d.doc_type}</td>
-                      <td className="px-4 py-3 text-slate-600 max-w-[220px] truncate">{d.original_filename}</td>
-                      <td className="px-4 py-3 text-slate-500">{formatDate(d.uploaded_at)}</td>
+                      <td className="px-4 py-3 text-ink">{DOC_TYPE_LABELS[d.doc_type] ?? d.doc_type}</td>
+                      <td className="px-4 py-3 text-muted max-w-[220px] truncate">{d.original_filename}</td>
+                      <td className="px-4 py-3 text-muted">{formatDate(d.uploaded_at)}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
                           <button
                             onClick={() => setPreviewDoc(d)}
                             title="Preview document"
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg transition-colors"
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-primary-tint text-primary hover:bg-blue-100 rounded-lg transition-colors"
                           >
                             <Eye size={14} /> Preview
                           </button>
@@ -102,9 +102,9 @@ export default function DocumentsQueuePage() {
       {/* Reject reason dialog */}
       {rejectingId != null && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md space-y-4">
-            <h3 className="font-semibold text-slate-800">Reject document</h3>
-            <p className="text-sm text-slate-500">
+          <div className="bg-surface rounded-card shadow-2xl p-6 w-full max-w-md space-y-4">
+            <h3 className="font-semibold text-ink">Reject document</h3>
+            <p className="text-sm text-muted">
               The employee will see this reason and can re-upload a corrected document.
             </p>
             <textarea
@@ -113,12 +113,12 @@ export default function DocumentsQueuePage() {
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Scan is blurry / wrong document"
               rows={3}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              className="w-full px-3 py-2 border border-line rounded-lg text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setRejectingId(null)}
-                className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="px-4 py-2 text-sm text-muted hover:bg-surface-2 rounded-lg"
               >
                 Cancel
               </button>

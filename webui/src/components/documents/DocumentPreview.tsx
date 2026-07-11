@@ -35,38 +35,38 @@ export default function DocumentPreview({
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden"
+        className="bg-surface rounded-card shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-line">
           <div className="min-w-0">
-            <p className="font-semibold text-slate-800 truncate">
+            <p className="font-semibold text-ink truncate">
               {DOC_TYPE_LABELS[doc.doc_type] ?? doc.doc_type}
-              <span className="text-slate-400 font-normal ml-2 text-sm">{doc.original_filename}</span>
+              <span className="text-faint font-normal ml-2 text-sm">{doc.original_filename}</span>
             </p>
           </div>
           <div className="flex items-center gap-1">
             <button
               onClick={() => downloadDocument(doc.id)}
               title="Download"
-              className="p-2 rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+              className="p-2 rounded-lg text-faint hover:bg-primary-tint hover:text-primary"
             >
               <Download size={17} />
             </button>
             <button
               onClick={onClose}
               title="Close (Esc)"
-              className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="p-2 rounded-lg text-faint hover:bg-surface-2 hover:text-ink"
             >
               <X size={18} />
             </button>
           </div>
         </div>
-        <div className="flex-1 bg-slate-100 flex items-center justify-center overflow-auto">
+        <div className="flex-1 bg-surface-2 flex items-center justify-center overflow-auto">
           {error ? (
             <p className="text-sm text-red-600">{error}</p>
           ) : !url ? (
-            <Loader2 size={28} className="animate-spin text-slate-400" />
+            <Loader2 size={28} className="animate-spin text-faint" />
           ) : isImage ? (
             <img src={url} alt={doc.original_filename ?? "document"} className="max-w-full max-h-full object-contain" />
           ) : (

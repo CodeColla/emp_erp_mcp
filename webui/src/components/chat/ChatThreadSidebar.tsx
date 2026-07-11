@@ -52,22 +52,22 @@ export default function ChatThreadSidebar({ activeId, onSelect, onNewChat }: Pro
       <div className="p-3 flex-shrink-0">
         <button
           onClick={onNewChat}
-          className="w-full flex items-center gap-2 bg-white/10 hover:bg-white/20 transition-colors rounded-lg px-3 py-2.5 text-sm font-medium"
+          className="w-full flex items-center gap-2 bg-surface/10 hover:bg-surface/20 transition-colors rounded-lg px-3 py-2.5 text-sm font-medium"
         >
           <Plus size={16} /> New Chat
         </button>
       </div>
 
-      <div className="px-3 pb-2 text-[11px] uppercase tracking-wider text-slate-500 font-semibold flex-shrink-0">
+      <div className="px-3 pb-2 text-[11px] uppercase tracking-wider text-muted font-semibold flex-shrink-0">
         Conversations
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
         {isLoading && (
-          <div className="text-slate-500 text-xs px-3 py-2">Loading…</div>
+          <div className="text-muted text-xs px-3 py-2">Loading…</div>
         )}
         {!isLoading && threads.length === 0 && (
-          <div className="text-slate-500 text-xs px-3 py-2 leading-relaxed">
+          <div className="text-muted text-xs px-3 py-2 leading-relaxed">
             No conversations yet. Start one with “New Chat”.
           </div>
         )}
@@ -80,10 +80,10 @@ export default function ChatThreadSidebar({ activeId, onSelect, onNewChat }: Pro
               key={t.id}
               onClick={() => !editing && onSelect(t.id)}
               className={`group flex items-center gap-2 rounded-lg px-2.5 py-2 cursor-pointer transition-colors ${
-                active ? "bg-white/15" : "hover:bg-white/5"
+                active ? "bg-surface/15" : "hover:bg-surface/5"
               }`}
             >
-              <MessageSquare size={14} className="text-slate-400 flex-shrink-0" />
+              <MessageSquare size={14} className="text-faint flex-shrink-0" />
 
               {editing ? (
                 <div className="flex items-center gap-1 flex-1 min-w-0">
@@ -101,7 +101,7 @@ export default function ChatThreadSidebar({ activeId, onSelect, onNewChat }: Pro
                   <button onClick={(e) => { e.stopPropagation(); commitEdit(); }} className="text-green-400 hover:text-green-300">
                     <Check size={14} />
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); setEditingId(null); }} className="text-slate-400 hover:text-slate-200">
+                  <button onClick={(e) => { e.stopPropagation(); setEditingId(null); }} className="text-faint hover:text-slate-200">
                     <X size={14} />
                   </button>
                 </div>
@@ -109,19 +109,19 @@ export default function ChatThreadSidebar({ activeId, onSelect, onNewChat }: Pro
                 <>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm truncate">{t.title}</div>
-                    <div className="text-[10px] text-slate-500">{relativeTime(t.updated_at)}</div>
+                    <div className="text-[10px] text-muted">{relativeTime(t.updated_at)}</div>
                   </div>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
                     <button
                       onClick={(e) => { e.stopPropagation(); startEdit(t); }}
-                      className="text-slate-400 hover:text-white p-0.5"
+                      className="text-faint hover:text-white p-0.5"
                       title="Rename"
                     >
                       <Pencil size={13} />
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(t.id); }}
-                      className="text-slate-400 hover:text-red-400 p-0.5"
+                      className="text-faint hover:text-red-400 p-0.5"
                       title="Delete"
                     >
                       <Trash2 size={13} />
@@ -134,7 +134,7 @@ export default function ChatThreadSidebar({ activeId, onSelect, onNewChat }: Pro
         })}
       </div>
 
-      <div className="p-3 border-t border-white/10 text-[10px] text-slate-500 flex-shrink-0">
+      <div className="p-3 border-t border-white/10 text-[10px] text-muted flex-shrink-0">
         Powered by Gemini 2.5 Flash
       </div>
     </div>

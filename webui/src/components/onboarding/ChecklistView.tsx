@@ -26,14 +26,14 @@ export default function ChecklistView({ empId }: { empId: number }) {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
+      <div className="bg-surface rounded-card shadow-sm border border-line p-5">
         <div className="flex items-center justify-between">
-          <p className="font-semibold text-slate-700">
+          <p className="font-semibold text-ink">
             {checklist.completed_at ? "Onboarding complete 🎉" : "Onboarding in progress"}
           </p>
-          <span className="text-sm text-slate-500">{done}/{checklist.tasks.length} tasks</span>
+          <span className="text-sm text-muted">{done}/{checklist.tasks.length} tasks</span>
         </div>
-        <div className="mt-3 h-2 bg-slate-100 rounded-full overflow-hidden">
+        <div className="mt-3 h-2 bg-surface-2 rounded-full overflow-hidden">
           <div
             className="h-full bg-blue-500 rounded-full transition-all"
             style={{ width: `${checklist.tasks.length ? (done / checklist.tasks.length) * 100 : 0}%` }}
@@ -50,24 +50,24 @@ export default function ChecklistView({ empId }: { empId: number }) {
             <li
               key={t.id}
               className={cn(
-                "bg-white rounded-xl border p-4 flex items-center gap-3",
-                t.status === "Pending" ? "border-slate-200" : "border-slate-100 opacity-70"
+                "bg-surface rounded-card border p-4 flex items-center gap-3",
+                t.status === "Pending" ? "border-line" : "border-line opacity-70"
               )}
             >
               {t.status === "Done" ? (
                 <span className="w-6 h-6 rounded-full bg-green-100 text-green-600 flex items-center justify-center flex-shrink-0"><Check size={14} /></span>
               ) : t.status === "Skipped" ? (
-                <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center flex-shrink-0"><SkipForward size={13} /></span>
+                <span className="w-6 h-6 rounded-full bg-surface-2 text-faint flex items-center justify-center flex-shrink-0"><SkipForward size={13} /></span>
               ) : (
-                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-400 flex items-center justify-center flex-shrink-0"><CircleDashed size={14} /></span>
+                <span className="w-6 h-6 rounded-full bg-primary-tint text-blue-400 flex items-center justify-center flex-shrink-0"><CircleDashed size={14} /></span>
               )}
               <div className="flex-1 min-w-0">
-                <p className={cn("text-sm font-medium", t.status === "Pending" ? "text-slate-700" : "text-slate-400 line-through")}>
+                <p className={cn("text-sm font-medium", t.status === "Pending" ? "text-ink" : "text-faint line-through")}>
                   {t.title}
                 </p>
-                <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+                <p className="text-xs text-faint flex items-center gap-2 mt-0.5">
                   {t.required_doc_type && (
-                    <span className="flex items-center gap-1 text-blue-500">
+                    <span className="flex items-center gap-1 text-primary">
                       <FileUp size={11} /> auto-completes on {DOC_TYPE_LABELS[t.required_doc_type]} upload
                     </span>
                   )}
@@ -90,7 +90,7 @@ export default function ChecklistView({ empId }: { empId: number }) {
                   {isHR && (
                     <button
                       onClick={() => act.mutate({ taskId: t.id, action: "skip" })}
-                      className="px-3 py-1.5 text-xs font-medium bg-slate-50 text-slate-500 hover:bg-slate-100 rounded-lg"
+                      className="px-3 py-1.5 text-xs font-medium bg-surface-2 text-muted hover:bg-surface-2 rounded-lg"
                     >
                       Skip
                     </button>

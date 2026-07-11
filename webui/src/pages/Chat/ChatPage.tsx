@@ -142,23 +142,23 @@ export default function ChatPage() {
   const isEmpty = messages.length === 0;
 
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-screen bg-surface-2">
       <ChatThreadSidebar activeId={activeThreadId} onSelect={loadThread} onNewChat={newChat} />
 
       {/* Chat area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <div className="bg-white border-b px-6 py-3.5 flex items-center gap-3 shadow-sm flex-shrink-0">
+        <div className="bg-surface border-b px-6 py-3.5 flex items-center gap-3 shadow-sm flex-shrink-0">
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center shadow-md">
             <Bot size={18} className="text-white" />
           </div>
           <div>
-            <h2 className="font-semibold text-slate-800 text-sm">ERP AI Assistant</h2>
-            <p className="text-[11px] text-slate-400">Gemini 2.5 Flash · 7 live data tools</p>
+            <h2 className="font-semibold text-ink text-sm">ERP AI Assistant</h2>
+            <p className="text-[11px] text-faint">Gemini 2.5 Flash · 7 live data tools</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full ${loading ? "bg-yellow-400 animate-pulse" : "bg-green-400"}`} />
-            <span className="text-xs text-slate-500">{loading ? "Thinking…" : "Ready"}</span>
+            <span className="text-xs text-muted">{loading ? "Thinking…" : "Ready"}</span>
           </div>
         </div>
 
@@ -169,8 +169,8 @@ export default function ChatPage() {
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center shadow-lg mb-4">
                 <Sparkles size={26} className="text-white" />
               </div>
-              <h1 className="text-xl font-semibold text-slate-800 mb-1.5">How can I help you today?</h1>
-              <p className="text-sm text-slate-400 max-w-md mb-6">
+              <h1 className="text-xl font-semibold text-ink mb-1.5">How can I help you today?</h1>
+              <p className="text-sm text-faint max-w-md mb-6">
                 Ask anything about your 2,000+ employees, departments, teams, payroll, and attendance — I query the live database.
               </p>
               <div className="grid sm:grid-cols-2 gap-2 max-w-2xl w-full">
@@ -179,7 +179,7 @@ export default function ChatPage() {
                     key={q}
                     onClick={() => send(q)}
                     disabled={loading}
-                    className="text-left text-sm border border-slate-200 bg-white text-slate-600 px-4 py-3 rounded-xl hover:border-blue-300 hover:bg-blue-50/50 transition-colors disabled:opacity-40"
+                    className="text-left text-sm border border-line bg-surface text-muted px-4 py-3 rounded-card hover:border-blue-300 hover:bg-primary-tint/50 transition-colors disabled:opacity-40"
                   >
                     {q}
                   </button>
@@ -192,7 +192,7 @@ export default function ChatPage() {
                 <div key={i} className={`flex gap-3 ${m.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 self-end ${
-                      m.role === "user" ? "bg-blue-600" : "bg-gradient-to-br from-purple-500 to-blue-600"
+                      m.role === "user" ? "bg-primary" : "bg-gradient-to-br from-purple-500 to-blue-600"
                     }`}
                   >
                     {m.role === "user" ? <User size={14} className="text-white" /> : <Bot size={14} className="text-white" />}
@@ -200,8 +200,8 @@ export default function ChatPage() {
                   <div
                     className={`rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
                       m.role === "user"
-                        ? "bg-blue-600 text-white rounded-tr-sm max-w-xl whitespace-pre-wrap"
-                        : "bg-white text-slate-700 rounded-tl-sm border border-slate-100 max-w-2xl"
+                        ? "bg-primary text-white rounded-tr-sm max-w-xl whitespace-pre-wrap"
+                        : "bg-surface text-ink rounded-tl-sm border border-line max-w-2xl"
                     }`}
                   >
                     {m.role === "user" ? (
@@ -209,7 +209,7 @@ export default function ChatPage() {
                     ) : m.content ? (
                       <MarkdownMessage content={m.content} />
                     ) : loading && i === messages.length - 1 ? (
-                      <span className="flex items-center gap-2 text-slate-400">
+                      <span className="flex items-center gap-2 text-faint">
                         <Loader2 size={14} className="animate-spin" />
                         <span>{statusMsg || "Thinking…"}</span>
                       </span>
@@ -240,10 +240,10 @@ export default function ChatPage() {
         </div>
 
         {/* Input bar */}
-        <div className="bg-white border-t px-4 md:px-6 py-3.5 flex-shrink-0">
+        <div className="bg-surface border-t px-4 md:px-6 py-3.5 flex-shrink-0">
           <div className="flex items-end gap-3 max-w-3xl mx-auto">
             <textarea
-              className="flex-1 border border-slate-200 rounded-xl px-4 py-3 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-300 focus:border-transparent max-h-36 bg-slate-50"
+              className="flex-1 border border-line rounded-card px-4 py-3 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-300 focus:border-transparent max-h-36 bg-surface-2"
               placeholder="Ask about employees, payroll, attendance, teams…  (Enter to send, Shift+Enter for newline)"
               value={input}
               rows={1}
@@ -263,7 +263,7 @@ export default function ChatPage() {
             <button
               onClick={() => send()}
               disabled={!input.trim() || loading}
-              className="bg-blue-600 text-white rounded-xl p-3.5 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex-shrink-0 shadow-sm"
+              className="bg-primary text-white rounded-card p-3.5 hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex-shrink-0 shadow-sm"
             >
               {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
             </button>

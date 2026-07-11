@@ -32,17 +32,17 @@ export default function DocumentUpload({ empId }: { empId: number }) {
   };
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 space-y-4">
-      <h3 className="font-semibold text-slate-700 flex items-center gap-2">
-        <Upload size={16} className="text-blue-500" /> Upload document
+    <form onSubmit={onSubmit} className="bg-surface rounded-card shadow-sm border border-line p-5 space-y-4">
+      <h3 className="font-semibold text-ink flex items-center gap-2">
+        <Upload size={16} className="text-primary" /> Upload document
       </h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Document type</label>
+          <label className="block text-xs font-medium text-muted mb-1">Document type</label>
           <select
             value={docType}
             onChange={(e) => setDocType(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+            className="w-full px-3 py-2 border border-line rounded-lg text-sm bg-surface"
           >
             {DOC_TYPES.map((t) => (
               <option key={t} value={t}>{DOC_TYPE_LABELS[t]}</option>
@@ -50,21 +50,21 @@ export default function DocumentUpload({ empId }: { empId: number }) {
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">File (PDF, JPG or PNG — max 10 MB)</label>
+          <label className="block text-xs font-medium text-muted mb-1">File (PDF, JPG or PNG — max 10 MB)</label>
           <input
             ref={fileRef}
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-            className="w-full text-sm text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:text-sm file:font-medium hover:file:bg-blue-100"
+            className="w-full text-sm text-muted file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-primary-tint file:text-primary file:text-sm file:font-medium hover:file:bg-blue-100"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Expiry date (optional)</label>
+          <label className="block text-xs font-medium text-muted mb-1">Expiry date (optional)</label>
           <input
             type="date"
             value={expiry}
             onChange={(e) => setExpiry(e.target.value)}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+            className="w-full px-3 py-2 border border-line rounded-lg text-sm"
           />
         </div>
       </div>
@@ -73,7 +73,7 @@ export default function DocumentUpload({ empId }: { empId: number }) {
       <button
         type="submit"
         disabled={upload.isPending}
-        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+        className="flex items-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
       >
         {upload.isPending && <Loader2 size={14} className="animate-spin" />}
         Upload

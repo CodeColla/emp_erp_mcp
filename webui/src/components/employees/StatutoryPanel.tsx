@@ -7,8 +7,8 @@ import { useAuth } from "../../lib/auth";
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex gap-2 text-sm">
-      <dt className="text-slate-400 w-40">{label}</dt>
-      <dd className="text-slate-700 font-mono">{value}</dd>
+      <dt className="text-faint w-40">{label}</dt>
+      <dd className="text-ink font-mono">{value}</dd>
     </div>
   );
 }
@@ -67,15 +67,15 @@ export default function StatutoryPanel({ empId }: { empId: number }) {
   ];
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 space-y-4">
+    <div className="bg-surface rounded-card shadow-sm border border-line p-5 space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-slate-700 flex items-center gap-2">
+        <h3 className="font-semibold text-ink flex items-center gap-2">
           <ShieldCheck size={16} className="text-emerald-500" /> Statutory identifiers
         </h3>
         <div className="flex gap-2">
           <button
             onClick={() => setReveal((r) => !r)}
-            className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-100"
+            className="flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink px-3 py-1.5 rounded-lg hover:bg-surface-2"
             title="Reveals are audit-logged"
           >
             {reveal ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -84,7 +84,7 @@ export default function StatutoryPanel({ empId }: { empId: number }) {
           {isHR && (
             <button
               onClick={() => setEditing((e) => !e)}
-              className="text-xs font-medium text-blue-600 hover:text-blue-800 px-3 py-1.5 rounded-lg hover:bg-blue-50"
+              className="text-xs font-medium text-primary hover:text-primary px-3 py-1.5 rounded-lg hover:bg-primary-tint"
             >
               {editing ? "Cancel" : "Edit"}
             </button>
@@ -94,7 +94,7 @@ export default function StatutoryPanel({ empId }: { empId: number }) {
 
       {!editing ? (
         !profile ? (
-          <p className="text-sm text-slate-400">No statutory details recorded yet.</p>
+          <p className="text-sm text-faint">No statutory details recorded yet.</p>
         ) : (
           <dl className="space-y-2">
             <Row label="Aadhaar" value={masked(profile.aadhaar_last4, profile.aadhaar_number)} />
@@ -109,18 +109,18 @@ export default function StatutoryPanel({ empId }: { empId: number }) {
         )
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-faint">
             Leave a field blank to keep its current value. Numbers are encrypted at rest.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {FIELDS.map(([key, label, ph]) => (
               <div key={key}>
-                <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
+                <label className="block text-xs font-medium text-muted mb-1">{label}</label>
                 <input
                   value={form[key] ?? ""}
                   onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
                   placeholder={ph}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
+                  className="w-full px-3 py-2 border border-line rounded-lg text-sm font-mono"
                 />
               </div>
             ))}
@@ -129,7 +129,7 @@ export default function StatutoryPanel({ empId }: { empId: number }) {
           <button
             type="submit"
             disabled={upsert.isPending}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg"
+            className="flex items-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg"
           >
             {upsert.isPending && <Loader2 size={14} className="animate-spin" />}
             Save

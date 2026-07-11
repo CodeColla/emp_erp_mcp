@@ -10,7 +10,7 @@ const ACTIONS = ["", "login", "login_failed", "create", "update", "delete", "rea
 const ACTION_STYLES: Record<string, string> = {
   login: "bg-green-100 text-green-700",
   login_failed: "bg-red-100 text-red-700",
-  create: "bg-blue-100 text-blue-700",
+  create: "bg-blue-100 text-primary",
   update: "bg-amber-100 text-amber-700",
   delete: "bg-red-100 text-red-700",
   read_sensitive: "bg-purple-100 text-purple-700",
@@ -19,7 +19,7 @@ const ACTION_STYLES: Record<string, string> = {
 function DiffCell({ data }: { data: Record<string, unknown> | null }) {
   if (!data) return <span className="text-slate-300">—</span>;
   return (
-    <code className="text-xs text-slate-500 break-all">
+    <code className="text-xs text-muted break-all">
       {JSON.stringify(data)}
     </code>
   );
@@ -44,7 +44,7 @@ export default function AuditLogPage() {
           <select
             value={action}
             onChange={(e) => setAction(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+            className="px-3 py-2 border border-line rounded-lg text-sm bg-surface"
           >
             {ACTIONS.map((a) => (
               <option key={a} value={a}>{a === "" ? "All actions" : a}</option>
@@ -54,7 +54,7 @@ export default function AuditLogPage() {
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
             placeholder="Filter by entity, e.g. document"
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm w-64"
+            className="px-3 py-2 border border-line rounded-lg text-sm w-64"
           />
         </div>
 
@@ -63,11 +63,11 @@ export default function AuditLogPage() {
         ) : !logs?.length ? (
           <EmptyState message="No audit entries match these filters." />
         ) : (
-          <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+          <div className="bg-surface rounded-card shadow-sm border border-line overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-slate-50 text-left text-xs text-slate-500 uppercase tracking-wider">
+                  <tr className="bg-surface-2 text-left text-xs text-muted uppercase tracking-wider">
                     <th className="px-4 py-3">When</th>
                     <th className="px-4 py-3">Actor</th>
                     <th className="px-4 py-3">Action</th>
@@ -76,26 +76,26 @@ export default function AuditLogPage() {
                     <th className="px-4 py-3">IP</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line-2">
                   {logs.map((l) => (
-                    <tr key={l.id} className="hover:bg-slate-50 align-top">
-                      <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                    <tr key={l.id} className="hover:bg-surface-2 align-top">
+                      <td className="px-4 py-3 text-muted whitespace-nowrap">
                         {new Date(l.created_at).toLocaleString("en-IN")}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{l.actor_email ?? "—"}</td>
+                      <td className="px-4 py-3 text-ink">{l.actor_email ?? "—"}</td>
                       <td className="px-4 py-3">
                         <span className={cn(
                           "inline-flex px-2 py-0.5 rounded-full text-xs font-medium",
-                          ACTION_STYLES[l.action] ?? "bg-slate-100 text-slate-600"
+                          ACTION_STYLES[l.action] ?? "bg-surface-2 text-muted"
                         )}>
                           {l.action}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      <td className="px-4 py-3 text-muted whitespace-nowrap">
                         {l.entity_type}{l.entity_id ? ` #${l.entity_id}` : ""}
                       </td>
                       <td className="px-4 py-3 max-w-[320px]"><DiffCell data={l.after ?? l.before} /></td>
-                      <td className="px-4 py-3 text-slate-400 text-xs">{l.ip_address ?? "—"}</td>
+                      <td className="px-4 py-3 text-faint text-xs">{l.ip_address ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

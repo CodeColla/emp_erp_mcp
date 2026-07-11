@@ -31,16 +31,16 @@ export default function EmployeeProfilePage() {
   const tabs = TABS.filter((t) => t.id !== "statutory" || canSeeStatutory);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!emp) return <div className="p-6 text-slate-500">Employee not found.</div>;
+  if (!emp) return <div className="p-6 text-muted">Employee not found.</div>;
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <Link to="/hr/employees" className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700">
+      <Link to="/hr/employees" className="flex items-center gap-2 text-sm text-muted hover:text-ink">
         <ArrowLeft size={16} /> Back to Employees
       </Link>
 
       {/* Tab bar */}
-      <div className="flex gap-1 border-b border-slate-200">
+      <div className="flex gap-1 border-b border-line">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -48,8 +48,8 @@ export default function EmployeeProfilePage() {
             className={cn(
               "px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors",
               tab === t.id
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
+                ? "border-blue-600 text-primary"
+                : "border-transparent text-muted hover:text-ink"
             )}
           >
             {t.label}

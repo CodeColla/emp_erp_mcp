@@ -33,16 +33,16 @@ export default function EmployeesPage() {
         title="Employees"
         subtitle={`${data?.total ?? 0} total employees`}
         action={
-          <Link to="/hr/employees/new" className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
+          <Link to="/hr/employees/new" className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors">
             <Plus size={16} /> Add Employee
           </Link>
         }
       />
 
       {/* Filters */}
-      <div className="bg-white border-b px-6 py-3 flex flex-wrap gap-3">
+      <div className="bg-surface border-b px-6 py-3 flex flex-wrap gap-3">
         <div className="flex items-center gap-2 border rounded-lg px-3 py-2 w-72">
-          <Search size={15} className="text-slate-400" />
+          <Search size={15} className="text-faint" />
           <input
             className="text-sm outline-none flex-1"
             placeholder="Search name, code, email…"
@@ -50,7 +50,7 @@ export default function EmployeesPage() {
             onChange={e => setSearchInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && handleSearch()}
           />
-          <button onClick={handleSearch} className="text-xs text-blue-600 font-medium">Go</button>
+          <button onClick={handleSearch} className="text-xs text-primary font-medium">Go</button>
         </div>
         <select
           className="border rounded-lg px-3 py-2 text-sm outline-none"
@@ -69,7 +69,7 @@ export default function EmployeesPage() {
           {["Active","On-Leave","Probation","Resigned","Terminated"].map(s => <option key={s}>{s}</option>)}
         </select>
         {(search || deptFilter || statusFilter) && (
-          <button onClick={() => { setSearch(""); setSearchInput(""); setDeptFilter(""); setStatusFilter(""); setPage(1); }} className="text-sm text-slate-400 hover:text-slate-600">
+          <button onClick={() => { setSearch(""); setSearchInput(""); setDeptFilter(""); setStatusFilter(""); setPage(1); }} className="text-sm text-faint hover:text-muted">
             Clear
           </button>
         )}
@@ -79,46 +79,46 @@ export default function EmployeesPage() {
       <div className="flex-1 overflow-auto">
         {isLoading ? <LoadingSpinner /> : !data?.data.length ? <EmptyState /> : (
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b sticky top-0 z-10">
+            <thead className="bg-surface-2 border-b sticky top-0 z-10">
               <tr>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600 w-12">#</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Employee</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Department</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Designation</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Office</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Joined</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Status</th>
-                <th className="text-center px-4 py-3 font-semibold text-slate-600">Actions</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted w-12">#</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Employee</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Department</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Designation</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Office</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Joined</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Status</th>
+                <th className="text-center px-4 py-3 font-semibold text-muted">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line-2">
               {data.data.map(emp => (
-                <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3 text-slate-400 text-xs">{emp.emp_code}</td>
+                <tr key={emp.id} className="hover:bg-surface-2 transition-colors">
+                  <td className="px-4 py-3 text-faint text-xs">{emp.emp_code}</td>
                   <td className="px-4 py-3">
                     <Link to={`/hr/employees/${emp.id}`} className="flex items-center gap-3 group">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-blue-100 text-primary flex items-center justify-center text-xs font-bold flex-shrink-0">
                         {initials(emp.first_name, emp.last_name)}
                       </div>
                       <div>
-                        <p className="font-medium text-slate-800 group-hover:text-blue-600">{emp.first_name} {emp.last_name}</p>
-                        <p className="text-xs text-slate-400">{emp.office_email}</p>
+                        <p className="font-medium text-ink group-hover:text-primary">{emp.first_name} {emp.last_name}</p>
+                        <p className="text-xs text-faint">{emp.office_email}</p>
                       </div>
                     </Link>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{emp.department?.name ?? "—"}</td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-4 py-3 text-muted">{emp.department?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-muted">
                     <div>
                       <p>{emp.designation?.title ?? "—"}</p>
-                      <p className="text-xs text-slate-400">{emp.designation?.level_band}</p>
+                      <p className="text-xs text-faint">{emp.designation?.level_band}</p>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{emp.office?.city ?? "—"}</td>
-                  <td className="px-4 py-3 text-slate-500">{formatDate(emp.date_joined)}</td>
+                  <td className="px-4 py-3 text-muted">{emp.office?.city ?? "—"}</td>
+                  <td className="px-4 py-3 text-muted">{formatDate(emp.date_joined)}</td>
                   <td className="px-4 py-3"><StatusBadge status={emp.employment_status} /></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-center gap-2">
-                      <Link to={`/hr/employees/${emp.id}`} className="p-1.5 rounded hover:bg-blue-50 text-blue-600">
+                      <Link to={`/hr/employees/${emp.id}`} className="p-1.5 rounded hover:bg-primary-tint text-primary">
                         <Eye size={15} />
                       </Link>
                       <button className="p-1.5 rounded hover:bg-yellow-50 text-yellow-600">
@@ -141,13 +141,13 @@ export default function EmployeesPage() {
 
       {/* Pagination */}
       {data && data.total > 20 && (
-        <div className="bg-white border-t px-6 py-3 flex items-center justify-between">
-          <p className="text-sm text-slate-500">
+        <div className="bg-surface border-t px-6 py-3 flex items-center justify-between">
+          <p className="text-sm text-muted">
             Showing {((page - 1) * 20) + 1}–{Math.min(page * 20, data.total)} of {data.total}
           </p>
           <div className="flex gap-2">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 border rounded text-sm disabled:opacity-40 hover:bg-slate-50">Prev</button>
-            <button onClick={() => setPage(p => p + 1)} disabled={page * 20 >= data.total} className="px-3 py-1.5 border rounded text-sm disabled:opacity-40 hover:bg-slate-50">Next</button>
+            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 border rounded text-sm disabled:opacity-40 hover:bg-surface-2">Prev</button>
+            <button onClick={() => setPage(p => p + 1)} disabled={page * 20 >= data.total} className="px-3 py-1.5 border rounded text-sm disabled:opacity-40 hover:bg-surface-2">Next</button>
           </div>
         </div>
       )}
