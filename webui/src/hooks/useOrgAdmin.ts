@@ -60,3 +60,24 @@ export const ASSIGNABLE_ROLES = ["super_admin", "hr", "payroll_admin", "faciliti
 export const ROLE_LABEL: Record<string, string> = {
   super_admin: "Super Admin", hr: "HR", payroll_admin: "Payroll", facilities: "Facilities", employee: "Employee",
 };
+
+export interface OrgSettings {
+  currency: string;
+  timezone: string;
+  fiscal_year_start_month: number;
+  mask_pii_by_default: boolean;
+  require_2fa: boolean;
+  audit_retention_years: number;
+  doc_expiry_alert_days: number;
+}
+
+export const useOrgSettings = () =>
+  useQuery<OrgSettings>({ queryKey: ["org", "settings"], queryFn: () => api.get("/org/settings").then((r) => r.data) });
+
+export const useUpdateOrgSettings = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: Partial<OrgSettings>) => api.put("/org/settings", p).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["org", "settings"] }),
+  });
+};

@@ -12,6 +12,7 @@ import LoginPage from "./pages/Login";
 import SignupPage from "./pages/Signup";
 import UsersRolesPage from "./pages/Admin/UsersRolesPage";
 import CompanyProfilePage from "./pages/Admin/CompanyProfilePage";
+import SettingsPage from "./pages/Admin/SettingsPage";
 import Dashboard from "./pages/Dashboard";
 import EmployeesPage from "./pages/Employees/EmployeesPage";
 import EmployeeProfilePage from "./pages/Employees/EmployeeProfilePage";
@@ -103,9 +104,9 @@ export default function App() {
                   <Route path="/me/onboarding" element={<MyOnboardingPage />} />
 
                   {/* ── Administration (admin) ── */}
-                  <Route element={<RequireRole roles={["admin"]} />}>
+                  <Route element={<RequireRole roles={["super_admin", "admin"]} />}>
                     <Route path="/admin/users" element={<UsersRolesPage />} />
-                    <Route path="/admin/settings" element={<ComingSoon title="Settings" />} />
+                    <Route path="/admin/settings" element={<SettingsPage />} />
                     <Route path="/admin/company" element={<CompanyProfilePage />} />
                     <Route path="/admin/audit" element={<AuditLogPage />} />
                   </Route>

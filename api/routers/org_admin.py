@@ -173,3 +173,50 @@ def update_profile(payload: OrgUpdate, request: Request, db: Session = Depends(g
     db.commit()
     db.refresh(org)
     return org
+
+
+# ── Settings (per organization) ──────────────────────────────────────────────
+
+class SettingsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    currency: str
+    timezone: str
+    fiscal_year_start_month: int
+    mask_pii_by_default: bool
+    require_2fa: bool
+    audit_retention_years: int
+    doc_expiry_alert_days: int
+
+
+class SettingsUpdate(BaseModel):
+    currency: Optional[str] = None
+    timezone: Optional[str] = None
+    fiscal_year_start_month: Optional[int] = Field(default=None, ge=1, le=12)
+    mask_pii_by_default: Optional[bool] = None
+    require_2fa: Optional[bool] = None
+    audit_retention_years: Optional[int] = Field(default=None, ge=1, le=25)
+    doc_expiry_alert_days: Optional[int] = Field(default=None, ge=1, le=365)
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings(db: Session = Depends(get_db),
+                 principal: Principal = Depends(require_roles("hr", "payroll_admin", "facilities"))):
+    org = db.get(Organization, principal.org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return org
+
+
+@router.put("/settings", response_model=SettingsOut)
+def update_settings(payload: SettingsUpdate, request: Request, db: Session = Depends(get_db),
+                    principal: Principal = Depends(require_roles("super_admin"))):
+    org = db.get(Organization, principal.org_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    changes = payload.model_dump(exclude_unset=True)
+    for k, v in changes.items():
+        setattr(org, k, v)
+    log_action(db, principal, "update", "org_settings", org.id, after=changes, request=request)
+    db.commit()
+    db.refresh(org)
+    return org

@@ -43,6 +43,18 @@ class Organization(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
 
+    # ── Per-organization settings (Administration → Settings) ────────────────
+    # Localization
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="INR")
+    timezone: Mapped[str] = mapped_column(String(50), nullable=False, default="Asia/Kolkata")
+    fiscal_year_start_month: Mapped[int] = mapped_column(Integer, nullable=False, default=4)  # Apr–Mar
+    # Security / compliance posture
+    mask_pii_by_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    require_2fa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    audit_retention_years: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    # Document vault policy
+    doc_expiry_alert_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+
 
 class OrgMembership(Base):
     """A user's membership of one organization: their role(s) and data scope
