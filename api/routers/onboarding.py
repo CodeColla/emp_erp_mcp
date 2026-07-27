@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session, joinedload
 
 from api.audit import log_action
-from api.auth import Principal, ensure_self_or_roles, get_current_user, require_roles
+from api.auth import (
+    Principal, apply_employee_scope, ensure_self_or_roles, get_current_user, require_roles,
+)
 from api.database import get_db
 from api.models import (
     Employee, OnboardingChecklist, OnboardingTask, OnboardingTemplate,
@@ -150,17 +152,17 @@ def create_template(
 @router.get("/overview", response_model=List[ChecklistSummary])
 def onboarding_overview(
     db: Session = Depends(get_db),
-    _: Principal = Depends(require_roles("hr")),
+    principal: Principal = Depends(require_roles("hr")),
 ):
     """Open checklists with progress — the HR onboarding board."""
     out = []
-    open_lists = (
+    q = (
         db.query(OnboardingChecklist)
         .options(joinedload(OnboardingChecklist.tasks), joinedload(OnboardingChecklist.employee))
         .filter(OnboardingChecklist.completed_at.is_(None))
-        .order_by(OnboardingChecklist.created_at.asc())
-        .all()
     )
+    q = apply_employee_scope(q, principal, OnboardingChecklist.employee_id)
+    open_lists = q.order_by(OnboardingChecklist.created_at.asc()).all()
     today = date.today()
     for cl in open_lists:
         done = sum(1 for t in cl.tasks if t.status != "Pending")

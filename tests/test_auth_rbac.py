@@ -54,10 +54,12 @@ def test_unauthenticated_is_denied_everywhere(client):
 def test_wrong_password_rejected_and_logins_audited(client, seed, db, tokens):
     # wrong password is rejected
     assert client.post("/api/auth/login", data={"username": "hr@t.in", "password": "wrong"}).status_code == 401
+    # Log in here so the assertion doesn't depend on another test having done it.
+    assert client.post("/api/auth/login", data={"username": "hr@t.in", "password": "pw12345678"}).status_code == 200
     # successful logins ARE org-scoped audit entries (login_failed has no org,
     # so by design it does not appear in an organization's audit view)
     r = client.get("/api/auth/audit-logs?action=login", headers=tokens["admin"])
-    assert r.status_code == 200
+    assert r.status_code == 200, r.text
     assert any(log["action"] == "login" for log in r.json())
 
 

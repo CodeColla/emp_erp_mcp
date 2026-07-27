@@ -31,6 +31,12 @@ class Base(DeclarativeBase):
 # (b) stamp org_id on new rows — so tenant isolation needs no per-query code.
 current_org: ContextVar[Optional[int]] = ContextVar("current_org", default=None)
 
+# Office/location scope of the caller within that org. None = unrestricted
+# (org-wide or superuser); a list = only these offices' people are visible.
+# Applied globally to Employee (api/models.py), so analytics/dashboards/reports
+# scope automatically; child tables filter explicitly via scoped_employee_ids().
+current_office_scope: ContextVar[Optional[list]] = ContextVar("current_office_scope", default=None)
+
 
 def set_current_org(org_id: Optional[int]) -> None:
     current_org.set(org_id)
@@ -38,6 +44,14 @@ def set_current_org(org_id: Optional[int]) -> None:
 
 def get_current_org() -> Optional[int]:
     return current_org.get()
+
+
+def set_office_scope(office_ids: Optional[list]) -> None:
+    current_office_scope.set(office_ids)
+
+
+def get_office_scope() -> Optional[list]:
+    return current_office_scope.get()
 
 
 @contextmanager

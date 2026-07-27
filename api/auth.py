@@ -174,6 +174,24 @@ def apply_office_scope(query, principal: Principal, office_id_column):
     return query
 
 
+def scoped_employee_ids(principal: Principal):
+    """Subquery of employee ids the caller may see, or None if unrestricted.
+
+    Employee itself is filtered globally (api/models.py), but child tables
+    (attendance, leave, documents, payroll…) don't join Employee, so they must
+    filter explicitly: `.filter(Model.employee_id.in_(subq))`."""
+    if not principal.office_scoped:
+        return None
+    from sqlalchemy import select
+    return select(Employee.id).where(Employee.office_id.in_(principal.scope_office_ids or [-1]))
+
+
+def apply_employee_scope(query, principal: Principal, employee_id_column):
+    """Restrict a child-table query to employees within the caller's offices."""
+    subq = scoped_employee_ids(principal)
+    return query.filter(employee_id_column.in_(subq)) if subq is not None else query
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 def _cli() -> None:

@@ -881,6 +881,7 @@ class ChatMessage(OrgScoped, Base):
 # ─────────────────────────────────────────────────────────────────────────────
 from sqlalchemy import event as _event  # noqa: E402
 from sqlalchemy.orm import Session as _Session, with_loader_criteria as _wlc  # noqa: E402
+from api.database import current_office_scope as _office_scope  # noqa: E402
 from api.database import current_org as _current_org  # noqa: E402
 
 
@@ -891,11 +892,18 @@ def _tenant_read_filter(state):
     if state.execution_options.get("skip_org_filter"):
         return
     org_id = _current_org.get()
-    if org_id is None:
-        return
-    state.statement = state.statement.options(
-        _wlc(OrgScoped, lambda cls: cls.org_id == org_id, include_aliases=True)
-    )
+    if org_id is not None:
+        state.statement = state.statement.options(
+            _wlc(OrgScoped, lambda cls: cls.org_id == org_id, include_aliases=True)
+        )
+    # Office scope: restrict the people a location-scoped user can see. Applies
+    # to Employee everywhere it appears, so headcounts/analytics/dashboards
+    # respect the scope without per-endpoint code.
+    offices = _office_scope.get()
+    if offices is not None:
+        state.statement = state.statement.options(
+            _wlc(Employee, lambda cls: cls.office_id.in_(offices), include_aliases=True)
+        )
 
 
 @_event.listens_for(_Session, "before_flush")

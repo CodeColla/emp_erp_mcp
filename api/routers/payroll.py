@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from api.audit import log_action
-from api.auth import Principal, get_current_user, require_roles
+from api.auth import Principal, apply_employee_scope, get_current_user, require_roles
 from api.database import get_db
 from api.models import (
     PayrollRecord, PayrollRun, Employee, SalaryStructure, EmployeeStatutoryProfile,
@@ -33,8 +33,9 @@ def list_payroll(
     page: int = 1,
     limit: int = 50,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
 ):
-    q = db.query(PayrollRecord)
+    q = apply_employee_scope(db.query(PayrollRecord), principal, PayrollRecord.employee_id)
     if employee_id:
         q = q.filter(PayrollRecord.employee_id == employee_id)
     if month:
@@ -211,7 +212,8 @@ def create_run(
 
 
 @router.get("/runs/{run_id}", response_model=RunDetail)
-def get_run(run_id: int, db: Session = Depends(get_db)):
+def get_run(run_id: int, db: Session = Depends(get_db),
+            principal: Principal = Depends(get_current_user)):
     run = db.get(PayrollRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -219,9 +221,9 @@ def get_run(run_id: int, db: Session = Depends(get_db)):
         db.query(PayrollRecord, Employee.emp_code, Employee.first_name, Employee.last_name)
         .join(Employee, PayrollRecord.employee_id == Employee.id)
         .filter(PayrollRecord.run_id == run_id)
-        .order_by(Employee.emp_code)
-        .all()
     )
+    rows = apply_employee_scope(rows, principal, PayrollRecord.employee_id) \
+        .order_by(Employee.emp_code).all()
     return RunDetail(
         **RunOut.model_validate(run).model_dump(),
         rows=[
@@ -273,7 +275,8 @@ class SalaryRow(BaseModel):
 
 
 @router.get("/salary-structures", response_model=List[SalaryRow])
-def salary_structures(db: Session = Depends(get_db)):
+def salary_structures(db: Session = Depends(get_db),
+                      principal: Principal = Depends(get_current_user)):
     # Latest structure per employee (revision-aware): max effective_from.
     latest = (
         db.query(SalaryStructure.employee_id, func.max(SalaryStructure.effective_from).label("eff"))
@@ -285,9 +288,9 @@ def salary_structures(db: Session = Depends(get_db)):
               & (SalaryStructure.effective_from == latest.c.eff))
         .join(Employee, SalaryStructure.employee_id == Employee.id)
         .options(joinedload(SalaryStructure.employee))
-        .order_by(SalaryStructure.ctc_annual.desc())
-        .all()
     )
+    rows = apply_employee_scope(rows, principal, SalaryStructure.employee_id)
+    rows = rows.order_by(SalaryStructure.ctc_annual.desc()).all()
     return [
         SalaryRow(
             employee_id=emp.id, emp_code=emp.emp_code,
@@ -312,13 +315,14 @@ class StatutoryRow(BaseModel):
 
 
 @router.get("/statutory-register", response_model=List[StatutoryRow])
-def statutory_register(db: Session = Depends(get_db)):
-    rows = (
+def statutory_register(db: Session = Depends(get_db),
+                       principal: Principal = Depends(get_current_user)):
+    q = (
         db.query(Employee, EmployeeStatutoryProfile)
         .join(EmployeeStatutoryProfile, EmployeeStatutoryProfile.employee_id == Employee.id)
-        .order_by(Employee.emp_code)
-        .all()
     )
+    rows = apply_employee_scope(q, principal, EmployeeStatutoryProfile.employee_id) \
+        .order_by(Employee.emp_code).all()
     return [
         StatutoryRow(
             employee_id=emp.id, emp_code=emp.emp_code,

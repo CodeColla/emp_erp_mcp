@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.auth import decode_token, get_current_user
 from api.config import settings
-from api.database import Base, engine, set_current_org
+from api.database import Base, SessionLocal, engine, set_current_org, set_office_scope
 from api import models  # noqa: F401 — ensure all models are registered
 from api.routers import (
     ai, analytics, attendance, auth, dashboard, departments, designations,
@@ -41,14 +41,42 @@ class TenantContextMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         set_current_org(None)
+        set_office_scope(None)
         headers = dict(scope.get("headers") or [])
         auth = headers.get(b"authorization", b"").decode()
         if auth.lower().startswith("bearer "):
             try:
-                set_current_org(decode_token(auth[7:]).get("org_id"))
+                claims = decode_token(auth[7:])
+                set_current_org(claims.get("org_id"))
+                set_office_scope(self._resolve_scope(claims))
             except Exception:
                 set_current_org(None)
+                set_office_scope(None)
         await self.app(scope, receive, send)
+
+    @staticmethod
+    def _resolve_scope(claims):
+        """Read the caller's office scope from their membership (fresh, so scope
+        changes apply at once). Returns None when unrestricted."""
+        sub, org_id = str(claims.get("sub", "")), claims.get("org_id")
+        if org_id is None or not sub.isdigit():
+            return None  # service tokens / no active org: unrestricted
+        db = SessionLocal()
+        try:
+            m = (
+                db.query(models.OrgMembership)
+                .filter(models.OrgMembership.user_id == int(sub),
+                        models.OrgMembership.org_id == org_id,
+                        models.OrgMembership.is_active.is_(True))
+                .first()
+            )
+            if not m or m.is_org_wide:
+                return None
+            if any(r in models.SUPERUSER_ROLES for r in (m.roles or [])):
+                return None  # org owners always see the whole org
+            return list(m.scope_office_ids or []) or [-1]  # [] scope = see nothing
+        finally:
+            db.close()
 
 
 app = FastAPI(

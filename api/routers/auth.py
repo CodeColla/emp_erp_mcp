@@ -91,6 +91,8 @@ def _orgs_for(db: Session, user_id: int) -> List[OrgSummary]:
         db.query(OrgMembership, Organization)
         .join(Organization, OrgMembership.org_id == Organization.id)
         .filter(OrgMembership.user_id == user_id, OrgMembership.is_active.is_(True))
+        # Stable order: the default active org on login must not vary run to run.
+        .order_by(OrgMembership.created_at.asc(), Organization.id.asc())
         .all()
     )
     return [OrgSummary(id=o.id, name=o.name, roles=m.roles or []) for m, o in rows]

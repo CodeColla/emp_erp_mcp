@@ -28,12 +28,28 @@ from api.models import (
 
 Base.metadata.create_all(engine)
 
+# WAL lets the fixture session and the app's per-request sessions read/write
+# concurrently instead of blocking each other (the app uses separate connections).
+with engine.connect() as _c:
+    _c.exec_driver_sql("PRAGMA journal_mode=WAL")
+
 
 @pytest.fixture(scope="session")
 def db():
     session = SessionLocal()
     yield session
     session.close()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_session_view(db):
+    """The shared fixture session must not hold an open transaction across API
+    calls: a stale snapshot made tests see (or miss) rows depending on order.
+    Reset before and after every test so reads are fresh and writes commit clean."""
+    db.rollback()
+    db.expire_all()
+    yield
+    db.rollback()
 
 
 @pytest.fixture(scope="session")
@@ -86,8 +102,12 @@ def seed(db):
         db.add(OrgMembership(user_id=u.id, org_id=org.id, roles=roles))
         users[key] = u
     db.commit()
+    # Capture ids eagerly: tests must not lazily refresh ORM objects across
+    # API calls that commit (stale-object refreshes made assertions flaky).
     return {"org": org, "office": office, "dept": dept, "desig": desig,
-            "emp1": emp1, "emp2": emp2, "users": users}
+            "emp1": emp1, "emp2": emp2, "users": users,
+            "org_id": org.id, "office_id": office.id, "dept_id": dept.id,
+            "desig_id": desig.id, "emp1_id": emp1.id, "emp2_id": emp2.id}
 
 
 @pytest.fixture(scope="session")

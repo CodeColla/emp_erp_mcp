@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 
 from api.audit import log_action
-from api.auth import Principal, require_roles
+from api.auth import Principal, apply_employee_scope, get_current_user, require_roles
 from api.database import get_db
 from api.models import LeaveType, LeaveBalance, LeaveApplication, Employee
 from api.schemas.leave import (
@@ -22,8 +22,12 @@ def list_leave_types(db: Session = Depends(get_db)):
 
 
 @router.get("/balances", response_model=List[LeaveBalanceResponse])
-def leave_balances(employee_id: Optional[int] = None, year: Optional[int] = None, db: Session = Depends(get_db)):
-    q = db.query(LeaveBalance).options(joinedload(LeaveBalance.leave_type))
+def leave_balances(employee_id: Optional[int] = None, year: Optional[int] = None,
+                   db: Session = Depends(get_db),
+                   principal: Principal = Depends(get_current_user)):
+    q = apply_employee_scope(
+        db.query(LeaveBalance).options(joinedload(LeaveBalance.leave_type)),
+        principal, LeaveBalance.employee_id)
     if employee_id:
         q = q.filter(LeaveBalance.employee_id == employee_id)
     if year:
@@ -40,8 +44,11 @@ def list_applications(
     page: int = 1,
     limit: int = 20,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
 ):
-    q = db.query(LeaveApplication).options(joinedload(LeaveApplication.leave_type))
+    q = apply_employee_scope(
+        db.query(LeaveApplication).options(joinedload(LeaveApplication.leave_type)),
+        principal, LeaveApplication.employee_id)
     if employee_id:
         q = q.filter(LeaveApplication.employee_id == employee_id)
     if status:

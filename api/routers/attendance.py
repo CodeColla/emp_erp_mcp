@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import extract, func
 
-from api.auth import require_roles
+from api.auth import Principal, apply_employee_scope, get_current_user, require_roles
 from api.database import get_db
 from api.models import AttendanceRecord, Employee
 from api.schemas.attendance import (
@@ -25,8 +25,9 @@ def list_attendance(
     page: int = 1,
     limit: int = 50,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_current_user),
 ):
-    q = db.query(AttendanceRecord)
+    q = apply_employee_scope(db.query(AttendanceRecord), principal, AttendanceRecord.employee_id)
     if employee_id:
         q = q.filter(AttendanceRecord.employee_id == employee_id)
     if month:

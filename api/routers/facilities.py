@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.audit import log_action
-from api.auth import Principal, get_current_user, require_roles
+from api.auth import Principal, apply_office_scope, get_current_user, require_roles
 from api.database import get_db
 from api.models import (
     Asset, AssetAssignment, Employee, MaintenanceTicket, Office, Vendor,
@@ -31,9 +31,10 @@ TICKET_FLOW = ["New", "Assigned", "In Progress", "Resolved", "Closed"]
 # ── Dashboard ────────────────────────────────────────────────────────────────
 
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db)):
+def dashboard(db: Session = Depends(get_db),
+              principal: Principal = Depends(get_current_user)):
     today = date.today()
-    tickets = db.query(MaintenanceTicket).all()
+    tickets = apply_office_scope(db.query(MaintenanceTicket), principal, MaintenanceTicket.office_id).all()
     open_tickets = [t for t in tickets if t.status in OPEN_STATUSES]
     overdue = [t for t in open_tickets if t.due_date and t.due_date < today]
 
@@ -292,8 +293,9 @@ def _ticket_out(t: MaintenanceTicket) -> TicketOut:
 
 @router.get("/maintenance", response_model=List[TicketOut])
 def list_tickets(status: Optional[str] = None, office_id: Optional[int] = None,
-                 db: Session = Depends(get_db)):
-    q = db.query(MaintenanceTicket)
+                 db: Session = Depends(get_db),
+                 principal: Principal = Depends(get_current_user)):
+    q = apply_office_scope(db.query(MaintenanceTicket), principal, MaintenanceTicket.office_id)
     if status:
         q = q.filter(MaintenanceTicket.status == status)
     if office_id:
@@ -306,6 +308,8 @@ def create_ticket(payload: TicketCreate, request: Request, db: Session = Depends
                   principal: Principal = Depends(get_current_user)):
     if not db.get(Office, payload.office_id):
         raise HTTPException(status_code=404, detail="Office not found")
+    if principal.office_scoped and payload.office_id not in principal.scope_office_ids:
+        raise HTTPException(status_code=403, detail="You cannot raise tickets for that office")
     n = db.query(func.count(MaintenanceTicket.id)).scalar() or 0
     t = MaintenanceTicket(ticket_code=f"MNT{n + 1:04d}", raised_by_user_id=principal.id, **payload.model_dump())
     db.add(t)
@@ -348,8 +352,10 @@ def transition_ticket(ticket_id: int, payload: TransitionRequest, request: Reque
 # ── Premises & seating ───────────────────────────────────────────────────────
 
 @router.get("/premises")
-def premises(db: Session = Depends(get_db)):
-    offices = db.query(Office).filter(Office.is_active.is_(True)).all()
+def premises(db: Session = Depends(get_db),
+             principal: Principal = Depends(get_current_user)):
+    offices = apply_office_scope(
+        db.query(Office).filter(Office.is_active.is_(True)), principal, Office.id).all()
     out = []
     for o in offices:
         headcount = db.query(func.count(Employee.id)).filter(
