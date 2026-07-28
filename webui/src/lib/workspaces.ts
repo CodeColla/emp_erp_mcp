@@ -12,7 +12,7 @@ export interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  badge?: "docsQueue"; // dynamic count keys resolved in the Sidebar
+  badge?: "docsQueue" | "leaveQueue"; // dynamic count keys resolved in the Sidebar
 }
 
 export interface Workspace {
@@ -38,7 +38,7 @@ export const WORKSPACES: Workspace[] = [
       { label: "Employees", path: "/hr/employees", icon: Users },
       { label: "Documents", path: "/hr/documents", icon: FileCheck2, badge: "docsQueue" },
       { label: "Onboarding", path: "/hr/onboarding", icon: ClipboardList },
-      { label: "Leave", path: "/hr/leave", icon: CalendarDays },
+      { label: "Leave", path: "/hr/leave", icon: CalendarDays, badge: "leaveQueue" },
       { label: "Attendance", path: "/hr/attendance", icon: CalendarCheck },
       { label: "Organization", path: "/hr/organization", icon: Building2 },
       { label: "Reports", path: "/hr/reports", icon: BarChart3 },
@@ -80,7 +80,7 @@ export const WORKSPACES: Workspace[] = [
   {
     id: "portal",
     label: "Employee self-service",
-    description: "Your profile, documents, onboarding",
+    description: "Your profile, documents, onboarding, leave",
     accent: "#A3AAB6",
     grantedBy: [], // granted by having a linked employee record, not a role
     home: "/me",
@@ -88,6 +88,7 @@ export const WORKSPACES: Workspace[] = [
       { label: "My Profile", path: "/me", icon: UserRound },
       { label: "My Documents", path: "/me/documents", icon: FolderUp },
       { label: "My Onboarding", path: "/me/onboarding", icon: ListChecks },
+      { label: "My Leave", path: "/me/leave", icon: CalendarDays },
     ],
   },
 ];

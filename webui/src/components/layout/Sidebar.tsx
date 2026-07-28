@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils";
 import { useAuth, isSuperAdmin } from "../../lib/auth";
 import { getWorkspace, type WorkspaceId, type NavItem } from "../../lib/workspaces";
 import { useDocumentQueue } from "../../hooks/useDocuments";
+import { useLeaveApprovals } from "../../hooks/useLeaves";
 
 const ADMIN_NAV: { label: string; path: string; icon: LucideIcon }[] = [
   { label: "Users & Roles", path: "/admin/users", icon: UsersRound },
@@ -47,12 +48,15 @@ export default function Sidebar({ activeWorkspace }: { activeWorkspace: Workspac
   // Live pending-documents count for the HR "Documents" badge.
   const { data: queue } = useDocumentQueue(activeWorkspace === "hr");
   const docsCount = queue?.length ?? 0;
+  // Pending leave decisions the signed-in user is actually allowed to make.
+  const { data: leaveQueue } = useLeaveApprovals(activeWorkspace === "hr");
+  const leaveCount = leaveQueue?.length ?? 0;
 
   return (
     <aside className="w-[236px] bg-surface border-r border-line flex flex-col flex-shrink-0">
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto su-sc">
         {ws.nav.map((item) => (
-          <Item key={item.path} item={item} badge={item.badge === "docsQueue" ? docsCount : undefined} />
+          <Item key={item.path} item={item} badge={item.badge === "docsQueue" ? docsCount : item.badge === "leaveQueue" ? leaveCount : undefined} />
         ))}
 
         {showAdmin && (

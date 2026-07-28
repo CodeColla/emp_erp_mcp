@@ -23,10 +23,12 @@ import PayrollReportPage from "./pages/Reports/PayrollReportPage";
 import ChatPage from "./pages/Chat/ChatPage";
 import DocumentsQueuePage from "./pages/Documents/DocumentsQueuePage";
 import OnboardingPage from "./pages/Onboarding/OnboardingPage";
+import LeavePage from "./pages/Leave/LeavePage";
 import AuditLogPage from "./pages/Audit/AuditLogPage";
 import MyProfilePage from "./pages/Me/MyProfilePage";
 import MyDocumentsPage from "./pages/Me/MyDocumentsPage";
 import MyOnboardingPage from "./pages/Me/MyOnboardingPage";
+import MyLeavePage from "./pages/Me/MyLeavePage";
 import ComingSoon from "./pages/ComingSoon";
 import PayrollDashboard from "./pages/Payroll/PayrollDashboard";
 import PayrollRunsPage from "./pages/Payroll/PayrollRunsPage";
@@ -69,7 +71,7 @@ export default function App() {
                     <Route path="/hr/employees/:id" element={<EmployeeProfilePage />} />
                     <Route path="/hr/documents" element={<DocumentsQueuePage />} />
                     <Route path="/hr/onboarding" element={<OnboardingPage />} />
-                    <Route path="/hr/leave" element={<ComingSoon title="Leave" note="Applications, approvals, balances and a per-state holiday calendar — Phase 2." />} />
+                    <Route path="/hr/leave" element={<LeavePage />} />
                     <Route path="/hr/attendance" element={<AttendanceReportPage />} />
                     <Route path="/hr/organization" element={<DepartmentsPage />} />
                     <Route path="/hr/organization/:id" element={<DepartmentDetailPage />} />
@@ -102,6 +104,7 @@ export default function App() {
                   <Route path="/me" element={<MyProfilePage />} />
                   <Route path="/me/documents" element={<MyDocumentsPage />} />
                   <Route path="/me/onboarding" element={<MyOnboardingPage />} />
+                  <Route path="/me/leave" element={<MyLeavePage />} />
 
                   {/* ── Administration (admin) ── */}
                   <Route element={<RequireRole roles={["super_admin", "admin"]} />}>

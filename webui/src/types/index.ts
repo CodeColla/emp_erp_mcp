@@ -153,6 +153,45 @@ export interface LeaveType {
   name: string;
   days_per_year: number;
   is_paid: boolean;
+  requires_approval: boolean;
+  carry_forward: boolean;
+  max_carry_forward: number;
+  is_active: boolean;
+  counts_calendar_days: boolean;
+  half_day_allowed: boolean;
+}
+
+export interface LeaveBalance {
+  id: number;
+  employee_id: number;
+  leave_type_id: number;
+  year: number;
+  allocated: number;
+  used: number;
+  pending: number;
+  balance: number;
+  leave_type?: LeaveType;
+}
+
+export interface LeavePreview {
+  num_days: number;
+  working_days: number;
+  holidays: string[];
+  weekend_days_excluded: number;
+  balance_available: number | null;
+  balance_after: number | null;
+  is_paid: boolean;
+  sufficient: boolean;
+  message: string | null;
+}
+
+export interface Holiday {
+  id: number;
+  holiday_date: string;
+  name: string;
+  office_id: number | null;
+  office_name: string | null;
+  is_optional: boolean;
 }
 
 export interface LeaveApplication {
@@ -163,9 +202,17 @@ export interface LeaveApplication {
   end_date: string;
   num_days: number;
   reason?: string;
-  status: string;
+  status: "Pending" | "Approved" | "Rejected" | "Cancelled";
+  is_half_day: boolean;
+  approved_by_id?: number | null;
+  approved_at?: string | null;
+  rejection_reason?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
   created_at: string;
   leave_type?: LeaveType;
+  emp_code?: string | null;
+  employee_name?: string | null;
 }
 
 export interface DashboardStats {
