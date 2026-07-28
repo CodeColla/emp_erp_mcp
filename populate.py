@@ -10,6 +10,7 @@ Employee count (default 300):  SEED_EMPLOYEES=500 python populate.py
 
 import hashlib
 import io
+from decimal import Decimal
 import os
 import sys
 import json
@@ -29,7 +30,7 @@ from api.models import (
     LeaveApplication, Skill, EmployeeSkill, Certification, Project,
     ProjectAssignment, Asset, AssetAssignment, Document,
     EmployeeStatutoryProfile, OnboardingTemplate, OnboardingTemplateItem, User,
-    Vendor, MaintenanceTicket, Organization, OrgMembership,
+    Vendor, MaintenanceTicket, Organization, OrgMembership, Holiday,
 )
 from api.auth import hash_password
 from api.crypto import blind_index
@@ -305,11 +306,64 @@ def main():
         leave_type_map = {}
         for lt in data["leave_types"]:
             obj = LeaveType(**lt)
+            # Maternity/paternity are statutory block leave: every calendar day
+            # counts and they cannot be taken in half days.
+            if obj.code in ("ML", "PL"):
+                obj.counts_calendar_days = True
+                obj.half_day_allowed = False
             db.add(obj)
         db.flush()
         for lt in db.query(LeaveType).all():
             leave_type_map[lt.code] = lt
         print(f"  {len(leave_type_map)} leave types")
+
+        # ------------------------------------------------------------------ #
+        # 19a. Holiday calendar — national holidays apply org-wide; state
+        #      festivals are attached to the offices in that state, which is why
+        #      leave day-counts differ by location.
+        # ------------------------------------------------------------------ #
+        print("Creating holiday calendar...")
+        NATIONAL = [
+            ("2026-01-01", "New Year's Day"), ("2026-01-26", "Republic Day"),
+            ("2026-03-04", "Holi"), ("2026-05-01", "May Day"),
+            ("2026-08-15", "Independence Day"), ("2026-10-02", "Gandhi Jayanti"),
+            ("2026-11-08", "Diwali"), ("2026-12-25", "Christmas Day"),
+        ]
+        # (holiday name, [office cities it applies to])
+        REGIONAL = [
+            ("Makar Sankranti / Pongal", "2026-01-14", ["Chennai", "Hyderabad"]),
+            ("Ugadi", "2026-03-19", ["Bangalore", "Hyderabad"]),
+            ("Gudi Padwa", "2026-03-19", ["Mumbai", "Pune"]),
+            ("Tamil New Year", "2026-04-14", ["Chennai"]),
+            ("Maharashtra Day", "2026-05-01", ["Mumbai", "Pune"]),
+            ("Ganesh Chaturthi", "2026-09-14", ["Mumbai", "Pune"]),
+            ("Ayudha Puja", "2026-10-19", ["Bangalore", "Chennai"]),
+            ("Kannada Rajyotsava", "2026-11-01", ["Bangalore"]),
+            ("Telangana Formation Day", "2026-06-02", ["Hyderabad"]),
+        ]
+        OPTIONAL = [
+            ("2026-04-03", "Good Friday"), ("2026-03-21", "Id-ul-Fitr"),
+            ("2026-10-20", "Dussehra (optional)"),
+        ]
+        hol_count = 0
+        for iso, name in NATIONAL:
+            db.add(Holiday(holiday_date=date.fromisoformat(iso), name=name, office_id=None))
+            hol_count += 1
+        for name, iso, cities in REGIONAL:
+            for city in cities:
+                office = offices_map.get(city)
+                if office:
+                    db.add(Holiday(holiday_date=date.fromisoformat(iso), name=name,
+                                   office_id=office.id))
+                    hol_count += 1
+        for iso, name in OPTIONAL:
+            db.add(Holiday(holiday_date=date.fromisoformat(iso), name=name,
+                           office_id=None, is_optional=True))
+            hol_count += 1
+        db.flush()
+        print(f"  {hol_count} holidays ({len(NATIONAL)} national, "
+              f"{len(OPTIONAL)} optional, rest state-specific)")
+
 
         # ------------------------------------------------------------------ #
         # 5. Skills
@@ -737,59 +791,80 @@ def main():
         # ------------------------------------------------------------------ #
         # 12. Leave balances (2025, 2026)
         # ------------------------------------------------------------------ #
-        print("Inserting leave balances...")
+        # 12. Leave applications + balances (RECONCILED)
+        #     Applications are generated first, then balances are derived from
+        #     them, so the invariant the leave engine enforces
+        #     (allocated = used + pending + available) also holds in seed data.
+        #     Ranges per employee never overlap, matching the overlap rule.
+        # ------------------------------------------------------------------ #
+        print("Inserting leave applications + balances...")
+        from api.services import leave_service as _lsvc
+
+        REASONS = ["Personal work", "Medical appointment", "Family function", "Travel", "Rest"]
+        applicable = [lt for lt in leave_type_map.values() if lt.code not in ("LOP", "ML", "PL")]
+        # consumed[(emp_id, type_id, year)] = {"used": D, "pending": D}
+        consumed = {}
+        la_rows = []
+
+        for emp in active_emps:
+            used_ranges = []           # keep this employee's ranges disjoint
+            for _ in range(random.randint(1, 3)):
+                lt = random.choice(applicable)
+                for _attempt in range(6):
+                    start = random_date(date(2025, 1, 1), date.today() + timedelta(days=25))
+                    end = start + timedelta(days=random.randint(0, 4))
+                    if not any(start <= r_end and end >= r_start for r_start, r_end in used_ranges):
+                        break
+                else:
+                    continue
+
+                days = _lsvc.count_leave_days(db, emp, lt, start, end)
+                if days <= 0:
+                    continue  # range was entirely weekend/holiday
+
+                year = start.year
+                key = (emp.id, lt.id, year)
+                agg = consumed.setdefault(key, {"used": Decimal(0), "pending": Decimal(0)})
+                # Never let seeded consumption exceed the entitlement.
+                if agg["used"] + agg["pending"] + days > Decimal(lt.days_per_year):
+                    continue
+
+                status = random.choice(["Approved", "Approved", "Approved", "Pending", "Rejected"])
+                if status == "Approved":
+                    agg["used"] += days
+                elif status == "Pending":
+                    agg["pending"] += days
+                used_ranges.append((start, end))
+
+                approver_id = emp.manager_id if status in ("Approved", "Rejected") else None
+                la_rows.append({
+                    "employee_id": emp.id, "leave_type_id": lt.id,
+                    "start_date": start, "end_date": end, "num_days": days,
+                    "reason": random.choice(REASONS), "status": status,
+                    "is_half_day": False,
+                    "approved_by_id": approver_id,
+                    "approved_at": datetime.now() if status in ("Approved", "Rejected") else None,
+                    "rejection_reason": "Team coverage during that week" if status == "Rejected" else None,
+                })
+
+        _bulk(db, LeaveApplication, la_rows, ORG1)
+
         lb_rows = []
         for emp in employees:
-            for yr in [2025, 2026]:
+            for yr in (2025, 2026):
                 for lt in leave_type_map.values():
                     if lt.code == "LOP":
-                        continue
-                    allocated = lt.days_per_year
-                    used = round(random.uniform(0, min(allocated * 0.6, 15)), 1)
-                    balance = round(allocated - used, 1)
+                        continue  # unpaid leave is unlimited — no balance row
+                    agg = consumed.get((emp.id, lt.id, yr), {"used": Decimal(0), "pending": Decimal(0)})
+                    allocated = Decimal(lt.days_per_year)
                     lb_rows.append({
-                        "employee_id": emp.id,
-                        "leave_type_id": lt.id,
-                        "year": yr,
-                        "allocated": allocated,
-                        "used": used,
-                        "pending": 0,
-                        "balance": balance,
+                        "employee_id": emp.id, "leave_type_id": lt.id, "year": yr,
+                        "allocated": allocated, "used": agg["used"], "pending": agg["pending"],
+                        "balance": allocated - agg["used"] - agg["pending"],
                     })
         _bulk(db, LeaveBalance, lb_rows, ORG1)
         db.flush()
-        print(f"  {len(lb_rows)} leave balance records")
-
-        # ------------------------------------------------------------------ #
-        # 13. Leave applications (~2 per active employee)
-        # ------------------------------------------------------------------ #
-        print("Inserting leave applications...")
-        la_rows = []
-        leave_type_list = [lt for lt in leave_type_map.values() if lt.code not in ("LOP","ML","PL")]
-        for emp in active_emps[:1000]:  # limit to keep DB size manageable
-            for _ in range(random.randint(1, 3)):
-                lt = random.choice(leave_type_list)
-                start = random_date(date(2025, 1, 1), date.today() - timedelta(days=1))
-                num_days = random.randint(1, 5)
-                end = start + timedelta(days=num_days - 1)
-                status = random.choice(["Approved","Approved","Approved","Pending","Rejected"])
-                manager_emps = [e for e in emp_by_dept.get(emp.department.code, []) if e.id != emp.id and e.designation.level_band > emp.designation.level_band]
-                approver_id = manager_emps[0].id if manager_emps else None
-                la_rows.append({
-                    "employee_id": emp.id,
-                    "leave_type_id": lt.id,
-                    "start_date": start,
-                    "end_date": end,
-                    "num_days": num_days,
-                    "reason": random.choice(["Personal work","Medical appointment","Family function","Travel","Rest"]),
-                    "status": status,
-                    "approved_by_id": approver_id if status in ("Approved","Rejected") else None,
-                    "approved_at": datetime.now() if status in ("Approved","Rejected") else None,
-                    "rejection_reason": "Insufficient leave balance" if status == "Rejected" else None,
-                })
-        _bulk(db, LeaveApplication, la_rows, ORG1)
-        db.flush()
-        print(f"  {len(la_rows)} leave applications")
+        print(f"  {len(la_rows)} leave applications, {len(lb_rows)} balances (reconciled)")
 
         # ------------------------------------------------------------------ #
         # 14. Employee skills

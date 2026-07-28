@@ -50,6 +50,16 @@ def generate_run(db: Session, month: int, year: int, created_by: Optional[int]) 
     )
     absent_by_emp = {emp_id: n for emp_id, n in absent_rows}
 
+    # Approved UNPAID leave (e.g. Loss of Pay) is also loss of pay — without this
+    # an approved LOP request silently paid the employee in full.
+    from api.services.leave_service import approved_unpaid_days
+    active_ids = [
+        e_id for (e_id,) in db.query(Employee.id).filter(
+            Employee.employment_status.in_(["Active", "Probation", "On-Leave"])
+        ).all()
+    ]
+    unpaid_leave_by_emp = approved_unpaid_days(db, active_ids, year, month)
+
     run = PayrollRun(payroll_month=month, payroll_year=year, status="Draft", created_by_user_id=created_by)
     db.add(run)
     db.flush()
@@ -61,7 +71,12 @@ def generate_run(db: Session, month: int, year: int, created_by: Optional[int]) 
         ss = _current_structure(db, emp.id, as_of)
         if not ss:
             continue
-        lop_days = min(absent_by_emp.get(emp.id, 0), days_in)
+        # LOP = unrecorded absence + approved unpaid leave. Rounded up to whole
+        # days because PayrollRecord.days_absent is an Integer column, so a
+        # half-day of unpaid leave must not silently vanish.
+        import math
+        unpaid_leave = float(unpaid_leave_by_emp.get(emp.id, 0) or 0)
+        lop_days = min(absent_by_emp.get(emp.id, 0) + math.ceil(unpaid_leave), days_in)
         worked = days_in - lop_days
         factor = worked / days_in if days_in else 1.0
 

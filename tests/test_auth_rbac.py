@@ -81,11 +81,15 @@ def test_employee_denied_compensation_surfaces(client, seed, tokens):
         ("PUT", f"/api/employees/{emp1}"),
         ("DELETE", f"/api/employees/{emp1}"),
         ("POST", "/api/offices/"),
-        ("PATCH", "/api/leaves/applications/1/approve"),
     ]
     for method, path in denied:
         r = client.request(method, path, headers=tokens["employee"], json={})
         assert r.status_code == 403, f"{method} {path} → {r.status_code} (expected 403)"
+
+    # Leave decisions are denied by non-disclosure: an employee gets 404 rather
+    # than 403 so the endpoint never confirms that someone else's request exists.
+    r = client.patch("/api/leaves/applications/1/approve", headers=tokens["employee"], json={})
+    assert r.status_code in (403, 404), f"leave approve → {r.status_code}"
 
 
 def test_employee_allowed_directory_reads(client, seed, tokens):

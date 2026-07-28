@@ -54,6 +54,10 @@ class Organization(Base):
     audit_retention_years: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
     # Document vault policy
     doc_expiry_alert_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    # Leave policy: which weekdays are non-working (Mon=0 … Sun=6), and how far
+    # back an employee may self-apply (HR is never limited).
+    weekend_days: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=lambda: [5, 6])
+    leave_backdate_limit_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
 
 
 class OrgMembership(Base):
@@ -360,6 +364,29 @@ class AttendanceRecord(OrgScoped, Base):
     )
 
 
+class Holiday(OrgScoped, Base):
+    """A non-working day. office_id NULL = applies to the whole organization;
+    set it to make a holiday state/office-specific (e.g. Kannada Rajyotsava for
+    Bengaluru only). Optional/restricted holidays are listed but do NOT reduce
+    the working-day count."""
+
+    __tablename__ = "holidays"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    holiday_date: Mapped[date] = mapped_column(Date, nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    office_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("offices.id"), nullable=True)
+    is_optional: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+
+    office: Mapped[Optional["Office"]] = relationship("Office")
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "office_id", "holiday_date", "name", name="uq_holiday_scope_date"),
+        Index("ix_holiday_date", "holiday_date"),
+    )
+
+
 class LeaveType(OrgScoped, Base):
     __tablename__ = "leave_types"
 
@@ -371,9 +398,17 @@ class LeaveType(OrgScoped, Base):
     requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     carry_forward: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     max_carry_forward: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Whole calendar days (maternity) vs working days only (casual/earned).
+    counts_calendar_days: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    half_day_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     balances: Mapped[List["LeaveBalance"]] = relationship("LeaveBalance", back_populates="leave_type")
     applications: Mapped[List["LeaveApplication"]] = relationship("LeaveApplication", back_populates="leave_type")
+
+    # Leave codes are unique per organization (the multi-tenancy migration
+    # dropped the old global unique and never replaced it).
+    __table_args__ = (UniqueConstraint("org_id", "code", name="uq_leave_type_org_code"),)
 
 
 class LeaveBalance(OrgScoped, Base):
@@ -409,6 +444,11 @@ class LeaveApplication(OrgScoped, Base):
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=func.now())
+    # Half-day applies to single-date requests (num_days = 0.5).
+    is_half_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    applied_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    cancellation_reason: Mapped[Optional[str]] = mapped_column(Text)
 
     employee: Mapped["Employee"] = relationship(
         "Employee", foreign_keys=[employee_id], back_populates="leave_applications"
